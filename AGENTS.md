@@ -7,7 +7,7 @@ A phone controls what a big screen shows. The two talk directly over WebRTC, and
 | Command        | What it does                                                                                 |
 | -------------- | -------------------------------------------------------------------------------------------- |
 | `pnpm install` | Installs everything. No keys or accounts are needed.                                         |
-| `pnpm dev`     | Starts the app. `/` is the screen and `/r/CODE` is the remote.                               |
+| `pnpm dev`     | Starts the app. `/screen` is the screen and `/r#SECRET` is the remote.                       |
 | `pnpm check`   | Types, lint, format and unit tests, in a few seconds. Run it after each change.              |
 | `pnpm format`  | Fixes the format.                                                                            |
 | `pnpm e2e`     | Drives a real screen and phone in Chromium against a local relay, in about 90 seconds.       |
@@ -27,6 +27,7 @@ If Chromium is missing, run `pnpm exec playwright install chromium`.
 ## Rules
 
 - User content never goes to a server.
+- Everything between devices goes through `src/core/gate.ts`. A device without the room's key gets no content and can't send commands.
 - The big screen never shows item names, except in its own deck editor. Its command menu lists commands only.
 - Finding an item on the phone takes one or two letters. Don't add steps.
 - The databases in `src/core/store.ts` keep the app's old name on purpose. Renaming them loses saved decks. Changing `APP_ID` in `src/core/links.ts` splits rooms until every device reloads.

@@ -60,6 +60,13 @@ export type Message =
   | { t: "want"; hash: string }
   | { t: "lack"; hash: string };
 
+export type GateMessage =
+  | { t: "proof"; proof: string; known: boolean }
+  | { t: "knock"; device: string; role: Role }
+  | { t: "admit"; key: string }
+  | { t: "deny" }
+  | { t: "end"; clear: boolean };
+
 export type LinkHandlers = {
   onJoin: (peerId: string) => void;
   onLeave: (peerId: string) => void;
@@ -74,6 +81,18 @@ export type Link = {
   sendBlob: (hash: string, blob: Blob, peerId: string) => Promise<void>;
   probe: () => void;
   close: () => void;
+};
+
+export type Binding = { own: string; peer: string };
+
+export type RawLink = Omit<Link, "start" | "send"> & {
+  start: (
+    handlers: Omit<LinkHandlers, "onMessage"> & {
+      onMessage: (peerId: string, message: Message | GateMessage) => void;
+    },
+  ) => void;
+  send: (message: Message | GateMessage, peerId: string) => void;
+  binding: (peerId: string) => Binding | null;
 };
 
 export type Store = {

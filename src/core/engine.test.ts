@@ -100,18 +100,45 @@ describe("Engine", () => {
     expect(restarted.getSnapshot()).toMatchObject({ have: 4, total: 4 });
   });
 
-  it("brings the phone's own deck to a brand new screen", async () => {
+  it("sends only the deck that is picked in a new room", async () => {
     const store = memoryStore();
     const before = await open(new Hub(), "remote", store);
     await addPictures(before, 3);
+    const picked = before.getSnapshot().deck!.id;
+    before.createDeck("Private");
     before.stop();
 
     const hub = new Hub();
     const phone = await open(hub, "remote", store, "OTHER2");
     const screen = await open(hub, "display");
     await settle();
+    expect(phone.getSnapshot().decks).toHaveLength(2);
+    expect(screen.getSnapshot()).toMatchObject({ deck: null, decks: [] });
+
+    phone.present(picked);
+    await settle();
     expect(screen.getSnapshot().deck?.items).toHaveLength(3);
-    expect(phone.getSnapshot().deck?.items).toHaveLength(3);
+    expect(screen.getSnapshot().decks).toHaveLength(1);
+  });
+
+  it("removes borrowed decks but keeps its own", async () => {
+    const hub = new Hub();
+    const store = memoryStore();
+    const screen = await open(hub, "display", store);
+    screen.createDeck("Mine");
+    const phone = await open(hub, "remote");
+    phone.createDeck("Borrowed");
+    await addPictures(phone, 2);
+    await vi.waitFor(() =>
+      expect(screen.getSnapshot()).toMatchObject({ borrowed: 1, stored: 2 }),
+    );
+
+    await screen.forgetBorrowedDecks();
+    expect(await store.blobKeys()).toEqual([]);
+    screen.stop();
+    const later = await open(new Hub(), "display", store, "OTHER2");
+    expect(later.getSnapshot().decks.map(({ name }) => name)).toEqual(["Mine"]);
+    expect(phone.getSnapshot().decks).toHaveLength(2);
   });
 
   it("lets a second phone take over a running room without losing its deck", async () => {

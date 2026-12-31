@@ -46,6 +46,7 @@ it("lets a phone bring back a deck the screen dropped as stale", async () => {
   const display = await open(hub, "tv", "display", screen, "NEWAAA", true);
   expect(display.getSnapshot().decks).toHaveLength(0);
   const remote = await open(hub, "phone", "remote", phone, "NEWAAA");
+  remote.present(deckId);
   await settle();
   expect(remote.getSnapshot().deck?.id).toBe(deckId);
   expect(display.getSnapshot().deck?.id).toBe(deckId);

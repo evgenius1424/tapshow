@@ -4,6 +4,8 @@ import type {
   Deck,
   Link,
   LinkHandlers,
+  Message,
+  RawLink,
   RoomState,
   Store,
   DeckRecord,
@@ -34,6 +36,16 @@ export class Hub {
       },
       probe: () => this.connect(id),
       close: () => this.disconnect(id),
+    };
+  }
+
+  rawLink(id: string): RawLink {
+    const { start, ...link } = this.link(id);
+    return {
+      ...link,
+      start: (handlers) => start(handlers as LinkHandlers),
+      send: (message, peerId) => link.send(message as Message, peerId),
+      binding: (peerId) => ({ own: id, peer: peerId }),
     };
   }
 

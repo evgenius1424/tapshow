@@ -9,33 +9,36 @@ import {
   EyeOff,
   Link,
   ListChecks,
-  MonitorPlay,
   MonitorUp,
   Plus,
+  Power,
+  Smartphone,
 } from "lucide-react";
 
 import { Toaster } from "@/ui/sonner";
 
 import { readDrop } from "../core/drop";
 import {
+  becomeScreen,
   displayRoom,
   openSession,
   remoteUrl,
-  resetDisplayRoom,
-  screenUrl,
 } from "../core/session";
 import type { Item } from "../core/types";
-import { useSnapshot } from "../lib/use-engine";
+import { useGate, useSnapshot } from "../lib/use-engine";
 import { isDesktop } from "../lib/device";
 import { useWakeLock } from "../lib/use-wake-lock";
 import { AddSheet } from "../shared/add-sheet";
-import { CodeForm } from "../phone/code-form";
-import { copyLink, SCREEN_COPIED } from "../shared/copy-link";
+import { copyLink } from "../shared/copy-link";
+import { EndSheet } from "../shared/end-sheet";
+import { JoinRequests } from "../shared/join-requests";
+import { LinkForm } from "../shared/link-form";
 import { Sheet } from "../shared/sheet";
 import { pickBackup, saveBackup } from "../shared/backup";
 import { type Action, CommandMenu, MenuKeys } from "../shared/command-menu";
 import { usePaste } from "../shared/use-paste";
 import { useAddContent } from "../shared/use-add-content";
+import { Waiting } from "../shared/waiting";
 import { Overlay } from "./overlay";
 import { Pairing } from "./pairing";
 import { Stage } from "./stage";
@@ -46,14 +49,17 @@ const EDITOR_ID = "deck-editor";
 
 const loadRemote = () => import("../phone/remote-app");
 
-const engine = openSession("display", displayRoom());
-history.replaceState(null, "", `/${engine.code}`);
+const session = openSession("display", displayRoom());
+const { engine, gate } = session;
+history.replaceState(null, "", "/screen");
 
 export default function DisplayApp() {
-  const { room, deck, devices, ready, upcoming } = useSnapshot(engine);
+  const { room, deck, decks, devices, ready, upcoming } = useSnapshot(engine);
+  const { isIn } = useGate(gate);
   const [isDropping, setIsDropping] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
   const [isOpeningRoom, setIsOpeningRoom] = useState(false);
+  const [isEnding, setIsEnding] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [editor, setEditor] = useState<Awaited<
     ReturnType<typeof loadRemote>
@@ -106,10 +112,7 @@ export default function DisplayApp() {
     void readDrop(event.dataTransfer).then(addFiles);
   };
 
-  const startOver = () => {
-    resetDisplayRoom();
-    location.assign("/screen");
-  };
+  const becomeRemote = () => location.assign(isOnlyScreen ? "/remote" : url);
 
   const actions: Action[] = [
     { label: "Add content", icon: Plus, run: () => setIsAdding(true) },
@@ -142,17 +145,19 @@ export default function DisplayApp() {
       run: () => engine.setBlank(!room.blank),
     },
     {
-      label: "Copy link for another screen",
-      icon: MonitorUp,
-      run: () => void copyLink(screenUrl(engine.code), SCREEN_COPIED),
+      label: "Use as the remote instead",
+      icon: Smartphone,
+      run: becomeRemote,
     },
     {
-      label: "Continue a room from another device",
-      icon: MonitorPlay,
+      label: "Show another room here",
+      icon: MonitorUp,
       run: () => setIsOpeningRoom(true),
     },
-    { label: "New room", icon: MonitorPlay, run: startOver },
+    { label: "End room", icon: Power, run: () => setIsEnding(true) },
   ];
+
+  if (!isIn) return <Waiting gate={gate} exitUrl="/remote" />;
 
   return (
     <div
@@ -182,16 +187,17 @@ export default function DisplayApp() {
         {ready && !hasStage && (
           <Pairing
             url={url}
-            code={engine.code}
             linked={linked}
             count={deck?.items.length ?? 0}
             onAdd={() => setIsAdding(true)}
             onEdit={edit}
             onCopy={() => void copyLink(url)}
-            onOpenRoom={() => setIsOpeningRoom(true)}
+            hasDeck={deck !== null}
+            hasOtherDecks={decks.length > 0}
+            onSwitch={becomeRemote}
           />
         )}
-        {hasStage && <Overlay url={url} code={engine.code} linked={linked} />}
+        {hasStage && <Overlay url={url} linked={linked} />}
         {ready && (
           <div
             data-chrome
@@ -213,7 +219,9 @@ export default function DisplayApp() {
                 </ChromeButton>
               </>
             )}
-            <ChromeButton onClick={startOver}>New room</ChromeButton>
+            <ChromeButton onClick={() => setIsEnding(true)}>
+              End room
+            </ChromeButton>
             <ChromeButton onClick={toggleFullscreen}>Full screen</ChromeButton>
             {isDesktop && (
               <ChromeButton
@@ -259,11 +267,13 @@ export default function DisplayApp() {
       <Sheet
         open={isOpeningRoom}
         onOpenChange={setIsOpeningRoom}
-        title="Continue a room here"
-        description="Enter the room's code. This device becomes its screen, and other screens can stay open or be closed."
+        title="Show another room here"
+        description="Paste the room's link. This device becomes one of its screens once the host allows it."
       >
-        <CodeForm toUrl={screenUrl} />
+        <LinkForm onCode={becomeScreen} />
       </Sheet>
+      <EndSheet session={session} open={isEnding} onOpenChange={setIsEnding} />
+      {!linked && <JoinRequests gate={gate} />}
       {isEditing ? (
         <div
           id={EDITOR_ID}

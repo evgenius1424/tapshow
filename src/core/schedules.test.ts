@@ -125,7 +125,7 @@ it("keeps delivering commands from the awake phone during probes", async () => {
       join as unknown as Parameters<typeof createLink>[0],
       [],
       "ABCDEF",
-    );
+    ) as unknown as Link;
     const display = new Engine({
       code: "ABCDEF",
       role: "display",

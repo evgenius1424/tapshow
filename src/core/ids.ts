@@ -1,23 +1,26 @@
-export const CODE_LENGTH = 6;
-const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+import { digest } from "./digest";
 
-export function createCode(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(CODE_LENGTH));
-  return Array.from(
-    bytes,
-    (byte) => CODE_ALPHABET[byte % CODE_ALPHABET.length],
-  ).join("");
+const CODE_LENGTH = 26;
+const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const KEY_BYTES = 32;
+
+export function createKey(): string {
+  return toHex(crypto.getRandomValues(new Uint8Array(KEY_BYTES)));
 }
 
-export function normalizeCode(input: string): string {
-  return Array.from(input.toUpperCase())
-    .filter((char) => CODE_ALPHABET.includes(char))
-    .join("")
-    .slice(0, CODE_LENGTH);
+export function codeOf(key: string): string {
+  const hash = digest({ room: key });
+  return Array.from({ length: CODE_LENGTH }, (_, index) => {
+    const byte = parseInt(hash.slice(index * 2, index * 2 + 2), 16);
+    return CODE_ALPHABET[byte % CODE_ALPHABET.length];
+  }).join("");
 }
 
 export function isCode(input: string): boolean {
-  return input.length === CODE_LENGTH && normalizeCode(input) === input;
+  return (
+    input.length === CODE_LENGTH &&
+    Array.from(input).every((char) => CODE_ALPHABET.includes(char))
+  );
 }
 
 export function createId(): string {
@@ -25,11 +28,12 @@ export function createId(): string {
 }
 
 export async function hashBlob(blob: Blob): Promise<string> {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    await blob.arrayBuffer(),
+  const hash = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+  return toHex(new Uint8Array(hash));
+}
+
+function toHex(bytes: Uint8Array): string {
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join(
+    "",
   );
-  return Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
 }

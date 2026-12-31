@@ -1,24 +1,29 @@
+import { Power, ScreenShare } from "lucide-react";
 import { useState } from "react";
 
 import { cn } from "@/lib/utils";
 
 import type { Engine } from "../core/engine";
-import { remoteUrl, screenUrl } from "../core/session";
+import { becomeScreen, remoteUrl } from "../core/session";
 import type { Status } from "../core/types";
 import { QrCode } from "../lib/qr-code";
-import { CodeForm } from "./code-form";
 import type { Displays } from "./displays";
-import { copyLink, SCREEN_COPIED } from "../shared/copy-link";
+import { copyLink } from "../shared/copy-link";
 import { Sheet } from "../shared/sheet";
+
+const ROW_CLASS =
+  "press flex h-14 items-center gap-3 rounded-2xl bg-secondary px-4 text-base font-medium";
 
 export function ConnectionButton({
   engine,
   display,
   devices,
+  onEnd,
 }: {
   engine: Engine;
   display: Displays | undefined;
   devices: Status[];
+  onEnd: () => void;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const remotes = devices.filter((device) => device.role === "remote").length;
@@ -28,8 +33,7 @@ export function ConnectionButton({
       <button
         type="button"
         onClick={() => setIsOpen(true)}
-        data-testid="connection"
-        className="press flex h-11 shrink-0 items-center gap-2 rounded-full bg-secondary px-4 text-[15px] font-medium tabular-nums"
+        className="press flex h-11 shrink-0 items-center gap-2 rounded-full bg-secondary px-4 text-left font-medium tabular-nums"
       >
         <span
           className={cn(
@@ -37,7 +41,17 @@ export function ConnectionButton({
             display ? "bg-emerald-400" : "animate-pulse bg-amber-400",
           )}
         />
-        {summarize(display)}
+        <span>
+          <span className="block text-[11px] leading-none text-muted-foreground">
+            Remote
+          </span>
+          <span
+            data-testid="connection"
+            className="mt-1 block text-sm leading-none"
+          >
+            {summarize(display)}
+          </span>
+        </span>
       </button>
       <Sheet
         open={isOpen}
@@ -51,7 +65,7 @@ export function ConnectionButton({
         }
         description={
           display
-            ? `${display.have} of ${display.total} files are on ${display.count > 1 ? "every screen" : "the screen"}${remotes > 0 ? `, and ${remotes} more phone${remotes > 1 ? "s" : ""} joined` : ""}.`
+            ? `${display.have} of ${display.total} files are on ${display.count > 1 ? "every screen" : "the screen"}${remotes > 0 ? `, and ${remotes} more remote${remotes > 1 ? "s" : ""} joined` : ""}.`
             : "Keep the screen's page open and check that both devices are online. It reconnects by itself."
         }
       >
@@ -61,11 +75,9 @@ export function ConnectionButton({
             className="size-28 shrink-0 rounded-lg"
           />
           <div>
-            <p className="font-mono text-2xl tracking-[0.15em]">
-              {engine.code}
-            </p>
+            <p className="font-medium">Add another device</p>
             <p className="mt-1 text-sm leading-snug text-muted-foreground">
-              Scan with another phone to share control.
+              Scan this or open the link there, then allow it here.
             </p>
             <button
               type="button"
@@ -76,32 +88,27 @@ export function ConnectionButton({
             </button>
           </div>
         </div>
-        <div className="mt-6">
-          <p className="font-medium">Move to another screen</p>
-          <p className="mt-1 text-sm leading-snug text-muted-foreground">
-            Open {location.host}/screen/{engine.code} there. Once the files have
-            arrived, the old screen can be closed.
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() =>
-                void copyLink(screenUrl(engine.code), SCREEN_COPIED)
-              }
-              className="press h-11 rounded-full bg-accent px-4 text-[15px] font-medium"
-            >
-              Copy screen link
-            </button>
-            <a
-              href={screenUrl(engine.code)}
-              className="press flex h-11 items-center rounded-full bg-accent px-4 text-[15px] font-medium"
-            >
-              Use this device
-            </a>
-          </div>
+        <div className="mt-4 grid gap-3">
+          <button
+            type="button"
+            onClick={() => becomeScreen(engine.code)}
+            className={ROW_CLASS}
+          >
+            <ScreenShare className="size-5" />
+            Use as the screen instead
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setIsOpen(false);
+              onEnd();
+            }}
+            className={ROW_CLASS}
+          >
+            <Power className="size-5" />
+            End room
+          </button>
         </div>
-        <p className="mt-6 mb-2 font-medium">Control a different screen</p>
-        <CodeForm />
       </Sheet>
     </>
   );

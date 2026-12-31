@@ -16,6 +16,7 @@ export function QrCode({
       viewBox={`0 0 ${size} ${size}`}
       className={className}
       role="img"
+      data-link={value}
       aria-label="Code to scan with your phone"
       shapeRendering="crispEdges"
     >
