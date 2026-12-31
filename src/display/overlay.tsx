@@ -10,7 +10,7 @@ export function Overlay({
   linked: boolean;
 }) {
   return (
-    <aside className="absolute bottom-6 left-6 flex animate-in items-center gap-4 rounded-2xl bg-black/70 p-3 pr-6 backdrop-blur-xl duration-200 fade-in">
+    <aside className="absolute bottom-6 left-6 flex items-center gap-4 rounded-2xl screen-chrome bg-black/70 p-3 pr-6 backdrop-blur-xl">
       <QrCode value={url} className="size-24 rounded-lg" />
       <div>
         <p className="font-mono text-2xl tracking-[0.15em]">{code}</p>

@@ -10,6 +10,6 @@ export async function copyLink(
     await navigator.clipboard.writeText(url);
     toast.success(message);
   } catch {
-    toast(url, { duration: 15_000 });
+    toast(url, { duration: 15_000, className: "interactive" });
   }
 }

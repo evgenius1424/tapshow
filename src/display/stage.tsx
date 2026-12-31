@@ -1,140 +1,298 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+
+import { cn } from "@/lib/utils";
 
 import type { Engine } from "../core/engine";
 import type { Item } from "../core/types";
+import { useBlobUrl } from "../lib/use-blob-url";
+import { Backdrop } from "./backdrop";
 import { TextCard } from "./text-card";
 
-const FADE_MS = 420;
+const FADE_MS = 160;
+const EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
+const PREVIEW_DELAY_MS = 120;
 const SPINNER_DELAY_MS = 1_200;
+const MAX_WARM_ITEMS = 6;
+const MAX_WARM_VIDEOS = 2;
 
-type Frame = {
-  key: number;
-  item: Item;
-  url: string | null;
-  backdrop: string | null;
-};
+type Progress = "preview" | "ready" | "failed";
 
 export function Stage({
   engine,
   item,
+  upcoming,
   blank,
   paused,
 }: {
   engine: Engine;
   item: Item | null;
+  upcoming: Item[];
   blank: boolean;
   paused: boolean;
 }) {
-  const { frames, isLoading } = useFrames(engine, item);
-  const [loaded, setLoaded] = useState<number | null>(null);
-  const current = frames.at(-1);
-  useEffect(() => {
-    const visible =
-      !blank &&
-      current &&
-      current.item.id === item?.id &&
-      (current.item.kind === "text" || loaded === current.key);
-    engine.report({
-      showing: visible ? current.item.id : null,
-      ...(visible ? { failed: null } : {}),
+  const [stack, setStack] = useState<Item[]>([]);
+  const [progress, setProgress] = useState<Record<string, Progress>>({});
+  const [isCovered, setIsCovered] = useState(blank);
+  const nodes = useRef(new Map<string, HTMLElement>());
+  const lastStack = useRef<string[]>([]);
+
+  const target = item && keyOf(item);
+  const top = stack.at(-1);
+  const topKey = top ? keyOf(top) : null;
+  const state = target ? progress[target] : undefined;
+  const hasWaited = useElapsed(target, PREVIEW_DELAY_MS);
+  const isLate = useElapsed(target, SPINNER_DELAY_MS);
+  const canReveal = state === "ready" || (state === "preview" && hasWaited);
+
+  if (blank && !isCovered) setIsCovered(true);
+  if (!item && stack.length > 0) setStack([]);
+  if (item && canReveal && topKey !== target) {
+    setStack([...stack.filter((other) => keyOf(other) !== target), item]);
+  }
+
+  useLayoutEffect(() => {
+    const previous = lastStack.current;
+    lastStack.current = stack.map(keyOf);
+    const former = previous.at(-1);
+    const node = topKey ? nodes.current.get(topKey) : undefined;
+    if (!topKey || !node || former === topKey) return;
+    if (isCovered) {
+      setStack((current) => current.slice(-1));
+      return;
+    }
+    const formerNode = former ? nodes.current.get(former) : undefined;
+    const from =
+      formerNode && previous.includes(topKey) ? 1 - opacityOf(formerNode) : 0;
+    node.animate([{ opacity: from }, { opacity: 1 }], {
+      duration: FADE_MS,
+      easing: EASE_OUT,
     });
-    return () => engine.report({ showing: null });
-  }, [blank, current, engine, item?.id, loaded]);
+  }, [stack, topKey, isCovered]);
+
+  useEffect(() => {
+    if (!topKey) return;
+    const timer = setTimeout(
+      () =>
+        setStack((current) =>
+          current.length > 1 && keyOf(current.at(-1)!) === topKey
+            ? current.slice(-1)
+            : current,
+        ),
+      FADE_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [topKey]);
+
+  useEffect(() => {
+    if (!blank && isCovered && (topKey === target || state === "failed"))
+      setIsCovered(false);
+  }, [blank, isCovered, topKey, target, state]);
+
+  const showing =
+    !blank && item && topKey === target && state === "ready" ? item.id : null;
+  const failed = item && state === "failed" ? item.id : null;
+  useEffect(() => {
+    engine.report({ showing, failed });
+  }, [engine, showing, failed]);
+  useEffect(() => () => engine.report({ showing: null }), [engine]);
+
+  const layers = useMemo(
+    () => layersOf(stack, item, upcoming, progress),
+    [stack, item, upcoming, progress],
+  );
+  const mounted = layers.map(keyOf).join("\n");
+  const [lastMounted, setLastMounted] = useState(mounted);
+  if (mounted !== lastMounted) {
+    setLastMounted(mounted);
+    const keys = new Set(layers.map(keyOf));
+    setProgress((current) =>
+      Object.fromEntries(
+        Object.entries(current).filter(([key]) => keys.has(key)),
+      ),
+    );
+  }
 
   return (
-    <div className="absolute inset-0">
-      {frames.map((frame, index) => (
-        <div
-          key={frame.key}
-          className="stage-frame absolute inset-0"
-          data-testid={index === frames.length - 1 ? "stage" : undefined}
-        >
-          <FrameView
-            engine={engine}
-            frame={frame}
-            ready={() => {
-              if (index === frames.length - 1) setLoaded(frame.key);
+    <div className="absolute inset-0 isolate">
+      {layers.map((layer) => {
+        const key = keyOf(layer);
+        const depth = stack.findIndex((other) => keyOf(other) === key);
+        const isTop = key === topKey;
+        return (
+          <div
+            key={key}
+            ref={(node) => {
+              if (node) nodes.current.set(key, node);
+              else nodes.current.delete(key);
             }}
-            paused={paused || blank || index < frames.length - 1}
-          />
-        </div>
-      ))}
+            data-testid={isTop ? "stage" : undefined}
+            data-layer={depth === -1 ? "warm" : "shown"}
+            aria-hidden={!isTop}
+            className="absolute inset-0 overflow-hidden bg-black will-change-[opacity]"
+            style={{ zIndex: depth + 1, opacity: depth === -1 ? 0.001 : 1 }}
+          >
+            <Layer
+              engine={engine}
+              item={layer}
+              isTop={isTop}
+              isPaused={paused || blank || !isTop}
+              onProgress={(next) =>
+                setProgress((current) =>
+                  current[key] === next ||
+                  (next === "preview" && current[key] !== undefined)
+                    ? current
+                    : { ...current, [key]: next },
+                )
+              }
+            />
+          </div>
+        );
+      })}
       <div
-        className="absolute inset-0 bg-black transition-opacity duration-300"
-        style={{ opacity: blank ? 1 : 0, pointerEvents: "none" }}
+        className={cn(
+          "pointer-events-none absolute inset-0 bg-black ease-out",
+          stack.length > 0 && "transition-opacity",
+          isCovered || blank ? "duration-100" : "duration-150",
+        )}
+        style={{
+          opacity: isCovered || blank ? 1 : 0,
+          zIndex: layers.length + 2,
+        }}
         data-testid="blank"
       />
-      {isLoading && !blank && (
-        <div className="absolute bottom-[4vmin] left-1/2 size-[3vmin] -translate-x-1/2 animate-spin rounded-full border-[0.4vmin] border-white/20 border-t-white/90" />
+      {isLate && state !== "ready" && state !== "failed" && !blank && (
+        <div
+          className="absolute bottom-[4vmin] left-1/2 size-[3vmin] -translate-x-1/2 animate-spin rounded-full border-[0.4vmin] border-white/20 border-t-white/90"
+          style={{ zIndex: layers.length + 3 }}
+        />
       )}
     </div>
   );
 }
 
-function FrameView({
+function Layer({
   engine,
-  frame,
-  paused,
-  ready,
+  item,
+  isTop,
+  isPaused,
+  onProgress,
 }: {
-  ready: () => void;
   engine: Engine;
-  frame: Frame;
-  paused: boolean;
+  item: Item;
+  isTop: boolean;
+  isPaused: boolean;
+  onProgress: (progress: Progress) => void;
 }) {
-  const { item, url, backdrop } = frame;
-  if (item.kind === "text") return <TextCard text={item.label} />;
-  if (!url) return null;
+  const stored = useBlobUrl(engine, item.media?.hash);
+  const thumb = useBlobUrl(engine, item.thumb?.hash);
+  const [isReady, setIsReady] = useState(false);
+  const [isReplacing, setIsReplacing] = useState(false);
+  const url = stored ?? (item.media ? null : (item.url ?? null));
+  const backdrop = thumb ?? (item.kind === "image" ? url : null);
+
+  const ready = () => {
+    setIsReplacing(isTop);
+    setIsReady(true);
+    onProgress("ready");
+  };
+  const fail = () => onProgress("failed");
+
+  const reveal = cn(
+    "absolute inset-0 size-full object-contain",
+    isReplacing && "transition-opacity duration-150",
+    !isReady && "opacity-0",
+  );
+
+  if (item.kind === "text") return <TextCard text={item.label} ready={ready} />;
   return (
-    <div className="absolute inset-0 overflow-hidden bg-black">
-      {backdrop && (
+    <>
+      {backdrop && <Backdrop url={backdrop} />}
+      {thumb && (
         <img
-          src={backdrop}
+          src={thumb}
           alt=""
-          className="absolute inset-0 size-full scale-125 object-cover opacity-45 blur-3xl"
-        />
-      )}
-      {item.kind === "video" ? (
-        <VideoView
-          engine={engine}
-          item={item}
-          url={url}
-          paused={paused}
-          ready={ready}
-        />
-      ) : (
-        <img
-          src={url}
-          alt=""
-          onLoad={ready}
-          onError={() => engine.report({ failed: item.id })}
+          decoding="sync"
           draggable={false}
-          className="absolute inset-0 size-full object-contain"
+          onLoad={() => onProgress("preview")}
+          className={cn(
+            "absolute inset-0 size-full object-contain",
+            isReplacing && "transition-opacity delay-150 duration-150",
+            isReady && "opacity-0",
+          )}
         />
       )}
-    </div>
+      {url &&
+        (item.kind === "video" ? (
+          <VideoView
+            engine={engine}
+            url={url}
+            isTop={isTop}
+            isPaused={isPaused}
+            className={reveal}
+            onReady={ready}
+            onFail={fail}
+          />
+        ) : (
+          <PictureView
+            url={url}
+            className={reveal}
+            onReady={ready}
+            onFail={fail}
+          />
+        ))}
+    </>
+  );
+}
+
+function PictureView({
+  url,
+  className,
+  onReady,
+  onFail,
+}: {
+  url: string;
+  className: string;
+  onReady: () => void;
+  onFail: () => void;
+}) {
+  return (
+    <img
+      src={url}
+      alt=""
+      data-testid="picture"
+      draggable={false}
+      onLoad={(event) =>
+        void event.currentTarget.decode().then(onReady, onFail)
+      }
+      onError={onFail}
+      className={className}
+    />
   );
 }
 
 function VideoView({
   engine,
-  item,
   url,
-  paused,
-  ready,
+  isTop,
+  isPaused,
+  className,
+  onReady,
+  onFail,
 }: {
-  ready: () => void;
   engine: Engine;
-  item: Item;
   url: string;
-  paused: boolean;
+  isTop: boolean;
+  isPaused: boolean;
+  className: string;
+  onReady: () => void;
+  onFail: () => void;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
     const video = ref.current;
     if (!video) return;
-    if (paused) {
+    if (isPaused) {
       video.pause();
       return;
     }
@@ -150,116 +308,75 @@ function VideoView({
       void video.play().catch(() => undefined);
     });
     return () => window.removeEventListener("pointerdown", unmute);
-  }, [engine, paused]);
+  }, [engine, isPaused]);
 
-  useEffect(() => () => engine.report({ needsTap: false }), [engine]);
+  useEffect(() => {
+    if (!isTop) return;
+    const video = ref.current;
+    return () => {
+      engine.report({ needsTap: false });
+      if (video) video.currentTime = 0;
+    };
+  }, [engine, isTop]);
 
   return (
     <video
       ref={ref}
       src={url}
-      onLoadedData={ready}
+      preload="auto"
       playsInline
       loop
-      className="absolute inset-0 size-full object-contain"
-      onError={() => engine.report({ failed: item.id })}
+      onLoadedData={onReady}
+      onError={onFail}
+      className={className}
     />
   );
 }
 
-function useFrames(engine: Engine, item: Item | null) {
-  const [frames, setFrames] = useState<Frame[]>([]);
-  const [loadingId, setLoadingId] = useState<string | null>(null);
-  const nextKey = useRef(0);
-  const urls = useRef(new Map<number, string[]>());
-  const contentKey =
-    item && `${item.id}:${item.kind === "text" ? item.label : ""}`;
-
-  useEffect(() => {
-    if (!item) {
-      setFrames([]);
-      engine.report({ showing: null, failed: null });
-      return;
+function layersOf(
+  stack: Item[],
+  item: Item | null,
+  upcoming: Item[],
+  progress: Record<string, Progress>,
+): Item[] {
+  const isLoading = (entry: Item) =>
+    !["ready", "failed"].includes(progress[keyOf(entry)] ?? "");
+  const layers = new Map(stack.map((entry) => [keyOf(entry), entry]));
+  if (item) layers.set(keyOf(item), item);
+  let isBusy = item !== null && isLoading(item);
+  let warm = 0;
+  let videos = 0;
+  for (const entry of upcoming) {
+    if (warm === MAX_WARM_ITEMS) break;
+    if (entry.kind === "text" || layers.has(keyOf(entry))) continue;
+    if (entry.kind === "video" && ++videos > MAX_WARM_VIDEOS) continue;
+    if (isLoading(entry)) {
+      if (isBusy) continue;
+      isBusy = true;
     }
+    warm += 1;
+    layers.set(keyOf(entry), entry);
+  }
+  return [...layers.values()].sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : 1));
+}
 
-    let cancelled = false;
-    let settle: ReturnType<typeof setTimeout>;
-    const created: string[] = [];
-    const spinner = setTimeout(() => setLoadingId(item.id), SPINNER_DELAY_MS);
+function keyOf(item: Item): string {
+  return `${item.id}:${item.kind === "text" ? item.label : ""}`;
+}
 
-    const reveal = (url: string | null, backdrop: string | null) => {
-      clearTimeout(spinner);
-      setLoadingId(null);
-      const key = nextKey.current++;
-      urls.current.set(key, created.splice(0));
-      const frame = { key, item, url, backdrop };
-      setFrames((current) => [...current.slice(-1), frame]);
+function opacityOf(node: HTMLElement): number {
+  return Number(getComputedStyle(node).opacity);
+}
 
-      settle = setTimeout(() => setFrames([frame]), FADE_MS);
-    };
-
-    const prepare = async () => {
-      if (item.kind === "text") return reveal(null, null);
-      const media = item.media && (await engine.getBlob(item.media.hash));
-      if (cancelled || (item.media && !media)) return;
-      const url = media ? objectUrl(media, created) : (item.url ?? null);
-      if (!url) return;
-      if (item.kind === "image") {
-        const isReady = await decode(url);
-        if (cancelled) return;
-        if (!isReady) {
-          clearTimeout(spinner);
-          setLoadingId(null);
-          engine.report({ failed: item.id });
-          return;
-        }
-      }
-      const thumb = item.thumb && (await engine.getBlob(item.thumb.hash));
-      if (cancelled) return;
-      reveal(
-        url,
-        thumb ? objectUrl(thumb, created) : item.kind === "image" ? url : null,
-      );
-    };
-
-    const unsubscribe = item.media
-      ? engine.onBlob(item.media.hash, () => void prepare())
-      : undefined;
-    void prepare();
-
+function useElapsed(key: string | null, ms: number): boolean {
+  const [elapsed, setElapsed] = useState<string | null>(null);
+  useEffect(() => {
+    if (!key) return;
+    const timer = setTimeout(() => setElapsed(key), ms);
     return () => {
-      cancelled = true;
-      clearTimeout(spinner);
-      clearTimeout(settle);
-      setLoadingId(null);
-      unsubscribe?.();
-      created.forEach((url) => URL.revokeObjectURL(url));
+      clearTimeout(timer);
+      setElapsed(null);
     };
-  }, [engine, contentKey]);
-
-  useEffect(() => {
-    const visible = new Set(frames.map((frame) => frame.key));
-    for (const [key, created] of urls.current) {
-      if (visible.has(key)) continue;
-      created.forEach((url) => URL.revokeObjectURL(url));
-      urls.current.delete(key);
-    }
-  }, [frames]);
-
-  return { frames, isLoading: loadingId !== null };
-}
-
-function objectUrl(blob: Blob, created: string[]): string {
-  const url = URL.createObjectURL(blob);
-  created.push(url);
-  return url;
-}
-
-async function decode(url: string): Promise<boolean> {
-  const image = new Image();
-  image.src = url;
-  return image.decode().then(
-    () => true,
-    () => false,
-  );
+  }, [key, ms]);
+  return key !== null && elapsed === key;
 }

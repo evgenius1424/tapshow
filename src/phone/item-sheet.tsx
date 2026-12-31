@@ -1,12 +1,17 @@
 import { Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
+import { cn } from "@/lib/utils";
 import { Button } from "@/ui/button";
 
 import type { Engine } from "../core/engine";
 import type { Item } from "../core/types";
 import { useBlobUrl } from "../lib/use-blob-url";
 import { Sheet } from "../shared/sheet";
+
+const FRAME_CLASS = "relative mb-4 overflow-hidden rounded-2xl bg-black";
+const SIZER_CLASS = "max-h-[46dvh] w-full object-contain";
+const OVER_CLASS = "absolute inset-0 size-full object-contain";
 
 export function ItemSheet({
   engine,
@@ -71,6 +76,7 @@ function Body({
   onClose: () => void;
 }) {
   const url = useBlobUrl(engine, item.media?.hash) ?? item.url;
+  const thumb = useBlobUrl(engine, item.thumb?.hash);
 
   const name = useRef<HTMLInputElement>(null);
 
@@ -111,20 +117,22 @@ function Body({
 
   return (
     <>
-      {url && item.kind === "image" && (
-        <img
-          src={url}
-          alt=""
-          className="mb-4 max-h-[46dvh] w-full rounded-2xl bg-black object-contain"
-        />
+      {item.kind === "image" && (url || thumb) && (
+        <Picture url={url} thumb={thumb} />
       )}
-      {url && item.kind === "video" && (
-        <video
-          src={url}
-          controls
-          playsInline
-          className="mb-4 max-h-[46dvh] w-full rounded-2xl bg-black"
-        />
+      {item.kind === "video" && (url || thumb) && (
+        <div className={FRAME_CLASS}>
+          {thumb && <img src={thumb} alt="" className={SIZER_CLASS} />}
+          {url && (
+            <video
+              src={url}
+              poster={thumb ?? undefined}
+              controls
+              playsInline
+              className={thumb ? OVER_CLASS : SIZER_CLASS}
+            />
+          )}
+        </div>
       )}
       <Button
         className="h-14 w-full rounded-2xl text-lg"
@@ -159,11 +167,43 @@ function Body({
   );
 }
 
+function Picture({ url, thumb }: { url?: string; thumb: string | null }) {
+  const [isLoaded, setIsLoaded] = useState(false);
+  return (
+    <div className={FRAME_CLASS}>
+      {thumb && (
+        <img
+          src={thumb}
+          alt=""
+          decoding="sync"
+          className={cn(SIZER_CLASS, isLoaded && "opacity-0")}
+        />
+      )}
+      {url && (
+        <img
+          src={url}
+          alt=""
+          onLoad={(event) =>
+            void event.currentTarget
+              .decode()
+              .catch(() => undefined)
+              .then(() => setIsLoaded(true))
+          }
+          className={cn(
+            thumb ? OVER_CLASS : SIZER_CLASS,
+            thumb && !isLoaded && "opacity-0",
+          )}
+        />
+      )}
+    </div>
+  );
+}
+
 function Secondary(props: React.ComponentProps<"button">) {
   return (
     <button
       type="button"
-      className="flex h-18 flex-col items-center justify-center gap-1.5 rounded-2xl bg-secondary text-sm font-medium active:bg-accent [&_svg]:size-5"
+      className="press flex h-18 flex-col items-center justify-center gap-1.5 rounded-2xl bg-secondary text-sm font-medium active:bg-accent [&_svg]:size-5"
       {...props}
     />
   );

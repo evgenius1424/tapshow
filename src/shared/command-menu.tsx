@@ -93,7 +93,8 @@ export function CommandMenu({
       <DialogContent
         showCloseButton={false}
         onCloseAutoFocus={(event) => event.preventDefault()}
-        className="top-[14vh] translate-y-0 gap-0 overflow-hidden rounded-3xl bg-popover/95 p-0 shadow-2xl backdrop-blur-2xl sm:max-w-2xl"
+        overlayClassName="animate-none!"
+        className="animate-none! top-[14vh] translate-y-0 gap-0 overflow-hidden rounded-3xl bg-popover/95 p-0 shadow-2xl backdrop-blur-2xl sm:max-w-2xl"
       >
         <DialogTitle className="sr-only">Command menu</DialogTitle>
         <DialogDescription className="sr-only">{placeholder}</DialogDescription>

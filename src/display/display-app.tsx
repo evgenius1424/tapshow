@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import {
   Archive,
@@ -24,6 +24,7 @@ import {
   resetDisplayRoom,
   screenUrl,
 } from "../core/session";
+import type { Item } from "../core/types";
 import { useSnapshot } from "../lib/use-engine";
 import { isDesktop } from "../lib/device";
 import { useWakeLock } from "../lib/use-wake-lock";
@@ -40,21 +41,27 @@ import { Pairing } from "./pairing";
 import { Stage } from "./stage";
 
 const OVERLAY_MS = 2_500;
+const EDITOR_PRELOAD_MS = 1_000;
 const EDITOR_ID = "deck-editor";
 
-const Remote = lazy(async () => ({
-  default: (await import("../phone/remote-app")).Remote,
-}));
+const loadRemote = () => import("../phone/remote-app");
 
 const engine = openSession("display", displayRoom());
 history.replaceState(null, "", `/${engine.code}`);
 
 export default function DisplayApp() {
-  const { room, deck, devices, ready } = useSnapshot(engine);
+  const { room, deck, devices, ready, upcoming } = useSnapshot(engine);
   const [isDropping, setIsDropping] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
   const [isOpeningRoom, setIsOpeningRoom] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
+  const [editor, setEditor] = useState<Awaited<
+    ReturnType<typeof loadRemote>
+  > | null>(null);
+  const edit = () => {
+    setIsEditing(true);
+    if (!editor) void loadRemote().then(setEditor, () => undefined);
+  };
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const { addFiles, addWords } = useAddContent(engine);
   const isActive = useRecentActivity();
@@ -62,6 +69,10 @@ export default function DisplayApp() {
   const live = useMemo(
     () => deck?.items.find((item) => item.id === room.live) ?? null,
     [deck, room.live],
+  );
+  const next = useMemo(
+    () => nextItems(deck?.items ?? [], room.live, upcoming),
+    [deck, room.live, upcoming],
   );
   const hasStage = live !== null || room.blank;
   const url = remoteUrl(engine.code);
@@ -75,6 +86,13 @@ export default function DisplayApp() {
   }
 
   useWakeLock();
+  useEffect(() => {
+    const timer = setTimeout(
+      () => void loadRemote().then(setEditor, () => undefined),
+      EDITOR_PRELOAD_MS,
+    );
+    return () => clearTimeout(timer);
+  }, []);
   useKeyboard();
 
   const { paste, nameSheet } = usePaste(engine, !isEditing, () =>
@@ -99,7 +117,7 @@ export default function DisplayApp() {
     {
       label: "Edit deck",
       icon: ListChecks,
-      run: () => setIsEditing(true),
+      run: edit,
     },
     ...(deck
       ? [
@@ -142,10 +160,14 @@ export default function DisplayApp() {
         event.preventDefault();
         setIsDropping(true);
       }}
-      onDragLeave={() => setIsDropping(false)}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+          setIsDropping(false);
+      }}
       onDrop={drop}
     >
       <main
+        data-active={isActive}
         className="relative h-dvh w-full overflow-hidden bg-black text-white select-none"
         style={{ cursor: isActive ? "default" : "none" }}
         onDoubleClick={toggleFullscreen}
@@ -153,6 +175,7 @@ export default function DisplayApp() {
         <Stage
           engine={engine}
           item={live}
+          upcoming={next}
           blank={room.blank}
           paused={room.paused}
         />
@@ -163,16 +186,17 @@ export default function DisplayApp() {
             linked={linked}
             count={deck?.items.length ?? 0}
             onAdd={() => setIsAdding(true)}
-            onEdit={() => setIsEditing(true)}
+            onEdit={edit}
             onCopy={() => void copyLink(url)}
             onOpenRoom={() => setIsOpeningRoom(true)}
           />
         )}
-        {hasStage && isActive && (
-          <Overlay url={url} code={engine.code} linked={linked} />
-        )}
-        {isActive && (
-          <div className="absolute right-6 bottom-6 flex gap-2 text-sm">
+        {hasStage && <Overlay url={url} code={engine.code} linked={linked} />}
+        {ready && (
+          <div
+            data-chrome
+            className="absolute right-6 bottom-6 flex gap-2 text-sm"
+          >
             {room.blank && (
               <ChromeButton onClick={() => engine.setBlank(false)}>
                 Show again
@@ -183,9 +207,7 @@ export default function DisplayApp() {
                 <ChromeButton onClick={() => setIsAdding(true)}>
                   Add content
                 </ChromeButton>
-                <ChromeButton onClick={() => setIsEditing(true)}>
-                  Edit deck
-                </ChromeButton>
+                <ChromeButton onClick={edit}>Edit deck</ChromeButton>
                 <ChromeButton onClick={() => void copyLink(url)}>
                   Copy link
                 </ChromeButton>
@@ -226,7 +248,7 @@ export default function DisplayApp() {
           type="button"
           onClick={() => {
             setIsAdding(false);
-            setIsEditing(true);
+            edit();
           }}
           className="mt-4 block w-full text-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
         >
@@ -245,11 +267,11 @@ export default function DisplayApp() {
       {isEditing ? (
         <div
           id={EDITOR_ID}
-          className="fixed inset-0 z-40 animate-in bg-background duration-200 fade-in"
+          className="fixed inset-0 z-40 animate-in bg-background duration-120 ease-out fade-in"
         >
-          <Suspense fallback={null}>
-            <Remote engine={engine} onExit={() => setIsEditing(false)} />
-          </Suspense>
+          {editor && (
+            <editor.Remote engine={engine} onExit={() => setIsEditing(false)} />
+          )}
         </div>
       ) : (
         <CommandMenu
@@ -269,21 +291,39 @@ function ChromeButton(props: React.ComponentProps<"button">) {
   return (
     <button
       type="button"
-      className="rounded-full bg-white/12 px-4 py-2 font-medium text-white/80 backdrop-blur-md transition-colors hover:bg-white/25 hover:text-white"
+      className="rounded-full screen-chrome bg-white/12 px-4 py-2 font-medium text-white/80 backdrop-blur-md hover:bg-white/25 hover:text-white active:scale-97"
       onDoubleClick={(event) => event.stopPropagation()}
       {...props}
     />
   );
 }
 
+function nextItems(
+  items: Item[],
+  live: string | null,
+  upcoming: string[],
+): Item[] {
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const index = items.findIndex(({ id }) => id === live);
+  const near = [items[index + 1], items.at(index - 1)];
+  const next = [...upcoming.map((id) => byId.get(id)), ...near];
+  return next.filter(
+    (item) => item !== undefined && item.id !== live,
+  ) as Item[];
+}
+
 function useRecentActivity(): boolean {
   const [isActive, setIsActive] = useState(false);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
+    const rest = () => {
+      if (document.querySelector("[data-chrome]:hover")) wake();
+      else setIsActive(false);
+    };
     const wake = () => {
       setIsActive(true);
       clearTimeout(timer);
-      timer = setTimeout(() => setIsActive(false), OVERLAY_MS);
+      timer = setTimeout(rest, OVERLAY_MS);
     };
     window.addEventListener("pointermove", wake);
     window.addEventListener("pointerdown", wake);

@@ -71,7 +71,7 @@ export function LiveBar({
             type="button"
             data-testid="show-best"
             onClick={onShowBest}
-            className="flex h-12 min-w-0 flex-1 items-center gap-3 rounded-2xl bg-primary px-4 has-[img]:pl-1.5 text-left text-lg font-semibold text-primary-foreground active:scale-[0.98]"
+            className="flex h-12 min-w-0 flex-1 items-center gap-3 rounded-2xl bg-primary px-4 has-[img]:pl-1.5 text-left text-lg font-semibold text-primary-foreground press"
           >
             {best.kind !== "text" && (
               <Thumb
@@ -114,7 +114,14 @@ export function LiveBar({
                     isDelivered ? "bg-live" : "bg-white/30",
                   )}
                 />
-                {describe(display, isDelivered)}
+                <span
+                  key={isDelivered ? "delivered" : "sending"}
+                  className={
+                    isDelivered || !display ? undefined : "appear-late"
+                  }
+                >
+                  {describe(display, isDelivered)}
+                </span>
               </p>
             </div>
             {item.kind === "video" && (
@@ -186,7 +193,7 @@ function Control({
         onClick();
       }}
       className={cn(
-        "grid h-14 flex-1 place-items-center rounded-2xl bg-secondary transition-[scale,background-color] active:scale-95 active:bg-accent [&_svg]:size-6",
+        "grid h-14 flex-1 place-items-center rounded-2xl bg-secondary press active:bg-accent [&_svg]:size-6",
         className,
       )}
     >

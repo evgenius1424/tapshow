@@ -3,7 +3,11 @@ import { useRef } from "react";
 const HOLD_MS = 420;
 const MOVE_TOLERANCE_PX = 10;
 
-export function usePress(onTap: () => void, onHold: () => void) {
+export function usePress(
+  onTap: () => void,
+  onHold: () => void,
+  onAim: () => void,
+) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const origin = useRef({ x: 0, y: 0 });
   const wasHeld = useRef(false);
@@ -23,6 +27,7 @@ export function usePress(onTap: () => void, onHold: () => void) {
       origin.current = { x: event.clientX, y: event.clientY };
       cancel();
       timer.current = setTimeout(hold, HOLD_MS);
+      onAim();
     },
     onPointerMove: (event: React.PointerEvent) => {
       const distance = Math.hypot(

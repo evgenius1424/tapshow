@@ -1,7 +1,7 @@
 import { digest } from "./digest";
 import { isNewer } from "./clock";
 import { canonicalDeck, mergeDecks, mergeRooms } from "./deck";
-import { valid } from "./wire";
+import { MAX_HINTS, valid } from "./wire";
 import type { RestoredDeck } from "./backup";
 import { createId, hashBlob } from "./ids";
 import type {
@@ -24,6 +24,7 @@ export const BLOB_STALL_MS = 8_000;
 export const TICK_MS = 2_000;
 export const MAX_REMOTE_MEDIA_BYTES = 50 * 1024 * 1024;
 
+const WARM_LIMIT_MS = 200;
 const LACK_RETRY_MS = 5_000;
 const WATCHDOG_MIN_MS = 12_000;
 const WATCHDOG_MAX_MS = 60_000;
@@ -38,6 +39,7 @@ export type Snapshot = {
   devices: Status[];
   self: Status;
   linked: boolean;
+  upcoming: string[];
   have: number;
   total: number;
   stored: number;
@@ -91,6 +93,8 @@ export class Engine {
   private readonly pending = new Set<string>();
   private readonly queued: (() => void)[] = [];
   private ready = false;
+  private upcoming: string[] = [];
+  private lucky: string | null = null;
   private outcome: Pick<Status, "showing" | "needsTap" | "failed"> = {
     showing: null,
     needsTap: false,
@@ -120,6 +124,8 @@ export class Engine {
     if (this.store.prepare)
       await this.store.prepare((exclusive) => this.restore(exclusive));
     else await this.restore(false);
+    if (this.stopped) return;
+    if (this.store.warmBlobs) await this.warm(this.store.warmBlobs);
     if (this.stopped) return;
     this.ready = true;
     this.queued.splice(0).forEach((f) => f());
@@ -194,13 +200,27 @@ export class Engine {
 
   random(pool?: string[]): void {
     if (this.defer(() => this.random(pool)) || this.room.blank) return;
-    pool ??= this.itemIds();
+    const pick = this.pickRandom(pool);
+    if (pick) this.show(pick);
+  }
+
+  pickRandom(pool = this.itemIds()): string | null {
     const fresh = pool.filter((id) => !this.room.played.includes(id));
     const candidates = (fresh.length > 0 ? fresh : pool).filter(
       (id) => id !== this.room.live,
     );
-    const pick = candidates[Math.floor(Math.random() * candidates.length)];
-    if (pick) this.show(pick);
+    if (!this.lucky || !candidates.includes(this.lucky)) {
+      this.lucky =
+        candidates[Math.floor(Math.random() * candidates.length)] ?? null;
+    }
+    return this.lucky;
+  }
+
+  hint(itemIds: string[]): void {
+    const ids = [...new Set(itemIds)].slice(0, MAX_HINTS);
+    if (this.stopped || !this.ready || isSame(ids, this.upcoming)) return;
+    this.acceptHint(ids);
+    this.broadcast({ t: "hint", ids });
   }
 
   setBlank(blank: boolean): void {
@@ -508,6 +528,10 @@ export class Engine {
     return blob;
   }
 
+  peekBlob(hash: string): Blob | undefined {
+    return this.store.peekBlob?.(hash);
+  }
+
   onBlob(hash: string, callback: () => void): () => void {
     const waiters = this.blobWaiters.get(hash) ?? new Set();
     waiters.add(callback);
@@ -582,6 +606,27 @@ export class Engine {
     }
   }
 
+  private async warm(load: (hashes: string[]) => Promise<void>) {
+    const current = this.currentDeck();
+    const first = load(current ? thumbHashes(current) : []);
+    void first
+      .then(() =>
+        load([...this.decks.values()].flatMap(({ deck }) => thumbHashes(deck))),
+      )
+      .catch(() => undefined);
+    await Promise.race([
+      first.catch(() => undefined),
+      new Promise((resolve) => setTimeout(resolve, WARM_LIMIT_MS)),
+    ]);
+  }
+
+  private acceptHint(ids: string[]) {
+    this.upcoming = ids;
+    if (this.role !== "display") return;
+    this.emit();
+    this.pump();
+  }
+
   private async dropStaleDecks(): Promise<void> {
     const cutoff = Date.now() - DISPLAY_DECK_TTL_MS;
     const stale = [...this.decks.values()].filter(
@@ -619,6 +664,8 @@ export class Engine {
       },
       peerId,
     );
+    if (this.role === "remote" && this.upcoming.length > 0)
+      link.send({ t: "hint", ids: this.upcoming }, peerId);
     this.emit();
     this.pump();
   }
@@ -685,6 +732,10 @@ export class Engine {
         break;
       case "status":
         if (this.acceptStatus(peer, message.status)) this.emit();
+        return;
+      case "hint":
+        if (this.role === "display" && !isSame(message.ids, this.upcoming))
+          this.acceptHint(message.ids);
         return;
       case "want":
         void this.serve(peer, message.hash);
@@ -855,10 +906,13 @@ export class Engine {
         ? media.hash
         : [],
     );
+    const hinted = this.upcoming.flatMap(
+      (id) => deck.items.find((item) => item.id === id)?.media?.hash ?? [],
+    );
     const urgent = live === -1 ? [] : media.slice(0, 1);
     const ordered =
       this.role === "display"
-        ? [...urgent, ...media, ...thumbs]
+        ? [...urgent, ...thumbs, ...hinted, ...media]
         : [...thumbs, ...media];
     return [...new Set(ordered)].filter((hash) => !this.held.has(hash));
   }
@@ -1008,6 +1062,7 @@ export class Engine {
       devices: [...devices.values()],
       self,
       linked: this.peers.size > 0,
+      upcoming: this.upcoming,
       have,
       total,
       stored: this.held.size,
@@ -1035,6 +1090,14 @@ function deckHashes(deck: Deck): string[] {
       ]),
     ),
   ];
+}
+
+function thumbHashes(deck: Deck): string[] {
+  return deck.items.flatMap(({ thumb }) => thumb?.hash ?? []);
+}
+
+function isSame(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((id, index) => id === b[index]);
 }
 
 function contentKey(item: Item): string {

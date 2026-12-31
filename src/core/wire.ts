@@ -1,4 +1,7 @@
 import type { Message, Clock, Deck, RoomState, Status, BlobRef } from "./types";
+
+export const MAX_HINTS = 6;
+
 export function valid(m: Message) {
   try {
     switch (m.t) {
@@ -16,6 +19,10 @@ export function valid(m: Message) {
         return room(m.state);
       case "status":
         return status(m.status);
+      case "hint":
+        return (
+          Array.isArray(m.ids) && m.ids.length <= MAX_HINTS && m.ids.every(id)
+        );
       case "want":
       case "lack":
         return hash(m.hash);

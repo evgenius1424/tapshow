@@ -1,5 +1,12 @@
 import { Play } from "lucide-react";
-import { memo, useEffect, useMemo, useRef } from "react";
+import {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -34,6 +41,7 @@ export function ItemGrid({
   onSelect,
   onShow,
   onOpen,
+  onAim,
 }: {
   engine: Engine;
   items: Item[];
@@ -47,7 +55,10 @@ export function ItemGrid({
   onSelect: (id: string, mode: SelectMode) => void;
   onShow: (id: string) => void;
   onOpen: (id: string) => void;
+  onAim: (id: string) => void;
 }) {
+  const handlers = useStableHandlers({ onShow, onOpen, onAim });
+  const chosen = useMemo(() => new Set(selected), [selected]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const showsRail = hasRail && items.length >= RAIL_MIN_ITEMS;
   const letters = useMemo(() => firstByLetter(items), [items]);
@@ -93,9 +104,8 @@ export function ItemGrid({
             item={item}
             state={item.id !== live ? "idle" : delivered ? "live" : "sending"}
             isPlayed={played.has(item.id)}
-            isSelected={selected.includes(item.id)}
-            onShow={onShow}
-            onOpen={onOpen}
+            isSelected={chosen.has(item.id)}
+            handlers={handlers}
           />
         ))}
         {items.length === 0 && (
@@ -116,6 +126,7 @@ export function ItemGrid({
   );
 }
 
+type Handlers = Record<"onShow" | "onOpen" | "onAim", (id: string) => void>;
 type TileState = "idle" | "sending" | "live";
 
 const Tile = memo(function Tile({
@@ -124,20 +135,19 @@ const Tile = memo(function Tile({
   state,
   isPlayed,
   isSelected,
-  onShow,
-  onOpen,
+  handlers,
 }: {
   engine: Engine;
   item: Item;
   state: TileState;
   isPlayed: boolean;
   isSelected: boolean;
-  onShow: (id: string) => void;
-  onOpen: (id: string) => void;
+  handlers: Handlers;
 }) {
   const press = usePress(
-    () => onShow(item.id),
-    () => onOpen(item.id),
+    () => handlers.onShow(item.id),
+    () => handlers.onOpen(item.id),
+    () => handlers.onAim(item.id),
   );
   const isDimmed = isPlayed && state === "idle";
 
@@ -149,10 +159,10 @@ const Tile = memo(function Tile({
       data-selected={isSelected}
       aria-current={state !== "idle"}
       className={cn(
-        "relative scroll-my-3 after:pointer-events-none after:absolute after:inset-0 after:rounded-xl after:border-3 after:border-white after:opacity-0 data-[selected=true]:opacity-100 data-[selected=true]:after:opacity-100 overflow-hidden rounded-xl bg-card text-left outline-2 outline-offset-2 outline-transparent transition-[opacity,scale] active:scale-95",
+        "relative scroll-my-3 after:pointer-events-none after:absolute after:inset-0 after:rounded-xl after:border-3 after:border-white after:opacity-0 data-[selected=true]:opacity-100 data-[selected=true]:after:opacity-100 overflow-hidden rounded-xl bg-card text-left outline-2 outline-offset-2 outline-transparent press",
         isDimmed && "opacity-40",
         state === "live" && "outline-live",
-        state === "sending" && "animate-pulse outline-live/50",
+        state === "sending" && "sending outline-live",
       )}
       style={{ WebkitTouchCallout: "none" }}
       {...press}
@@ -197,7 +207,7 @@ export function Thumb({
           src={source}
           alt=""
           draggable={false}
-          loading="lazy"
+          decoding="sync"
           className="absolute inset-0 size-full object-cover"
         />
       )}
@@ -211,6 +221,19 @@ export function Thumb({
       )}
     </span>
   );
+}
+
+function useStableHandlers(handlers: Handlers): Handlers {
+  const latest = useRef(handlers);
+  useLayoutEffect(() => {
+    latest.current = handlers;
+  });
+  const [stable] = useState<Handlers>(() => ({
+    onShow: (id) => latest.current.onShow(id),
+    onOpen: (id) => latest.current.onOpen(id),
+    onAim: (id) => latest.current.onAim(id),
+  }));
+  return stable;
 }
 
 function firstByLetter(items: Item[]): Map<string, string> {
