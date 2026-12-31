@@ -3,10 +3,14 @@ import { codeOf } from "./ids";
 import type { GateMessage, Link, Message, RawLink, Role } from "./types";
 
 export const GATE_TICK_MS = 2_000;
+export const BLOCKED_MS = 120_000;
+export const PROTOCOL = 1;
 
 const LEAVE_POLL_MS = 50;
 
 export type JoinRequest = { device: string; number: number; role: Role };
+
+export type Problem = "blocked" | "peer-outdated" | "self-outdated";
 
 export type GateSnapshot = {
   isIn: boolean;
@@ -14,6 +18,7 @@ export type GateSnapshot = {
   isDenied: boolean;
   number: number;
   requests: JoinRequest[];
+  problem: Problem | null;
 };
 
 export type GateOptions = {
@@ -32,6 +37,7 @@ type Peer = {
   link: RawLink;
   id: string;
   isTrusted: boolean;
+  version: number;
   proof: string | null;
   request: JoinRequest | null;
   enter: () => void;
@@ -42,6 +48,7 @@ export class Gate {
   private readonly peers = new Set<Peer>();
   private readonly granted = new Map<string, Peer>();
   private readonly denied = new Set<string>();
+  private readonly blocked = new Map<string, number>();
   private readonly listeners = new Set<() => void>();
   private key: string | null;
   private isDenied = false;
@@ -74,10 +81,12 @@ export class Gate {
               link,
               id,
               isTrusted: false,
+              version: PROTOCOL,
               proof: null,
               request: null,
               enter: () => handlers.onJoin(id),
             };
+            this.blocked.clear();
             peers.set(id, peer);
             this.peers.add(peer);
             this.greet(peer);
@@ -96,6 +105,10 @@ export class Gate {
             if (!peer || this.isClosed) return;
             if (isGateMessage(message)) this.handle(peer, message);
             else if (peer.isTrusted) handlers.onMessage(id, message);
+          },
+          onBlocked: (id) => {
+            this.blocked.set(id, Date.now());
+            this.emit();
           },
           onBlob: (id, hash, blob) => {
             if (!this.isClosed && peers.get(id)?.isTrusted)
@@ -160,6 +173,10 @@ export class Gate {
   }
 
   private handle(peer: Peer, message: GateMessage): void {
+    if (message.t === "proof" || message.t === "knock") {
+      peer.version = message.v ?? 1;
+      if (peer.version !== PROTOCOL) return this.emit();
+    }
     switch (message.t) {
       case "proof":
         if (typeof message.proof !== "string") return;
@@ -234,7 +251,12 @@ export class Gate {
     if (this.key) this.sendProof(peer);
     else if (!this.isDenied)
       peer.link.send(
-        { t: "knock", device: this.device, role: this.options.role },
+        {
+          t: "knock",
+          device: this.device,
+          role: this.options.role,
+          v: PROTOCOL,
+        },
         peer.id,
       );
   }
@@ -247,6 +269,7 @@ export class Gate {
         t: "proof",
         proof: prove(this.key, binding.own, binding.peer),
         known: peer.isTrusted,
+        v: PROTOCOL,
       },
       peer.id,
     );
@@ -261,6 +284,15 @@ export class Gate {
   private tick(): void {
     if (this.checkOver()) return;
     for (const peer of this.peers) if (!peer.isTrusted) this.greet(peer);
+    this.forgetOldBlocks();
+  }
+
+  private forgetOldBlocks(): void {
+    const old = [...this.blocked].filter(
+      ([, at]) => Date.now() - at > BLOCKED_MS,
+    );
+    old.forEach(([id]) => this.blocked.delete(id));
+    if (old.length > 0) this.emit();
   }
 
   private checkOver(): boolean {
@@ -282,11 +314,21 @@ export class Gate {
       if (request) requests.set(request.device, request);
     return {
       isIn: this.key !== null,
-      isAsking: this.key === null && this.peers.size > 0,
+      isAsking:
+        this.key === null &&
+        [...this.peers].some(({ version }) => version === PROTOCOL),
       isDenied: this.isDenied && this.key === null,
       number: numberOf(this.device),
       requests: [...requests.values()],
+      problem: this.findProblem(),
     };
+  }
+
+  private findProblem(): Problem | null {
+    const versions = [...this.peers].map(({ version }) => version);
+    if (versions.some((version) => version > PROTOCOL)) return "self-outdated";
+    if (versions.some((version) => version < PROTOCOL)) return "peer-outdated";
+    return this.blocked.size > 0 ? "blocked" : null;
   }
 }
 

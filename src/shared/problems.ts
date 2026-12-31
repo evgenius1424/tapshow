@@ -1,0 +1,21 @@
+import type { Problem } from "../core/gate";
+
+type Explanation = { label: string; title: string; text: string };
+
+export const PROBLEMS: Record<Problem, Explanation> = {
+  blocked: {
+    label: "Blocked",
+    title: "The network may be blocking this",
+    text: "The other device is online, but the two can't connect directly. Put both on the same Wi-Fi, but not a guest network. Tapshow keeps trying.",
+  },
+  "peer-outdated": {
+    label: "Reload screen",
+    title: "The other device needs a reload",
+    text: "It has an older version of Tapshow open. Reload its page and it connects by itself.",
+  },
+  "self-outdated": {
+    label: "Reload page",
+    title: "This page needs a reload",
+    text: "The other device has a newer version of Tapshow. Reload this page to connect.",
+  },
+};

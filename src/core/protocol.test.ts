@@ -232,7 +232,9 @@ it("does not revive a replaced transport or discard its replacement", async () =
   const leaves: ((event: { peerId: string }) => void)[] = [];
   const joins: typeof leaves = [];
   const onLeave = vi.fn(),
-    onJoin = vi.fn();
+    onJoin = vi.fn(),
+    onBlocked = vi.fn();
+  const errors: ((error: { code: string; peerId: string }) => void)[] = [];
   let count = 0;
   let isAsleep = false;
   const join = () => {
@@ -245,6 +247,7 @@ it("does not revive a replaced transport or discard its replacement", async () =
       },
       leave: async () => {},
       makeAction: () => ({ onMessage: () => {}, onReceiveProgress: () => {} }),
+      onError: (f: (typeof errors)[number]) => errors.push(f),
       onPeerLeave: (f: (typeof leaves)[number]) => leaves.push(f),
       onPeerJoin: (f: (typeof joins)[number]) => joins.push(f),
     };
@@ -260,6 +263,7 @@ it("does not revive a replaced transport or discard its replacement", async () =
     onBlob: vi.fn(),
     onMessage: vi.fn(),
     onProgress: vi.fn(),
+    onBlocked,
   });
   await settle();
   vi.spyOn(Date, "now").mockReturnValue(Date.now() + 7000);
@@ -277,6 +281,11 @@ it("does not revive a replaced transport or discard its replacement", async () =
   leaves[0]!({ peerId: "p" });
   expect(onLeave).not.toHaveBeenCalled();
   expect(onJoin).toHaveBeenCalledOnce();
+  errors[1]!({ code: "peer-error", peerId: "p" });
+  errors[0]!({ code: "peer-connect-failed", peerId: "p" });
+  expect(onBlocked).not.toHaveBeenCalled();
+  errors[1]!({ code: "peer-connect-failed", peerId: "p" });
+  expect(onBlocked).toHaveBeenCalledExactlyOnceWith("p");
   link.close();
   joins[1]!({ peerId: "p" });
   expect(onJoin).toHaveBeenCalledOnce();

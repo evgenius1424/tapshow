@@ -99,7 +99,7 @@ Press `⌘V` or `Ctrl V` anywhere on the screen or the remote, or use **Paste** 
 
 ## Strict networks
 
-Guest Wi-Fi and some mobile networks block direct connections. Create a TURN key in the Cloudflare dashboard under Realtime, then set these on the Vercel project:
+Guest Wi-Fi and some mobile networks block direct connections. The phone then says **Blocked** after about half a minute. Create a TURN key in the Cloudflare dashboard under Realtime, then set these on the Vercel project:
 
 - `TURN_KEY_ID`
 - `TURN_KEY_API_TOKEN`

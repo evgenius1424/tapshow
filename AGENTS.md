@@ -30,7 +30,7 @@ If Chromium is missing, run `pnpm exec playwright install chromium`.
 - Everything between devices goes through `src/core/gate.ts`. A device without the room's key gets no content and can't send commands.
 - The big screen never shows item names, except in its own deck editor. Its command menu lists commands only.
 - Finding an item on the phone takes one or two letters. Don't add steps.
-- The databases in `src/core/store.ts` keep the app's old name on purpose. Renaming them loses saved decks. Changing `APP_ID` in `src/core/links.ts` splits rooms until every device reloads.
+- The databases in `src/core/store.ts` keep the app's old name on purpose. Renaming them loses saved decks. Changing `APP_ID` in `src/core/links.ts` splits rooms until every device reloads. For a change that old pages can't follow, raise `PROTOCOL` in `src/core/gate.ts` instead, so devices say which page to reload.
 - A change to the messages or merging in `src/core` needs a test and a look at the matching model in `spec`.
 
 ## Style

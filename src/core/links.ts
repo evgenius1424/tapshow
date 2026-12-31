@@ -98,6 +98,13 @@ export function createLink(join: Join, urls: string[], code: string): RawLink {
       if (!closed && active === room && metadata)
         handlers.onProgress((metadata as { hash: string }).hash, peerId);
     });
+    room.onError(
+      (error) =>
+        !closed &&
+        active === room &&
+        error.code === "peer-connect-failed" &&
+        handlers.onBlocked(error.peerId),
+    );
     room.onPeerJoin(
       ({ peerId }) => !closed && active === room && handlers.onJoin(peerId),
     );

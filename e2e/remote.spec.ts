@@ -127,6 +127,24 @@ test("a link always opens the remote and later devices need an OK", async ({
   await expect(phone.getByRole("alertdialog")).toBeHidden();
 });
 
+test("the phone says when the network blocks the screen", async ({
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  const { screen, phone, link } = await pair(browser);
+  await blockDirectConnections(phone);
+  await phone.reload();
+  const connection = phone.getByTestId("connection");
+  await expect(connection).toHaveText("Blocked", { timeout: 90_000 });
+  await connection.click();
+  await expect(phone.getByRole("dialog")).toContainText("same Wi-Fi");
+
+  const friend = await (await browser.newContext(PHONE)).newPage();
+  await friend.goto(link);
+  await expect(friend.getByTestId("join-number")).toBeVisible();
+  await expect(screen.getByRole("alertdialog")).toBeVisible();
+});
+
 test("ending a room cuts everyone off and clears a borrowed screen", async ({
   browser,
 }) => {
@@ -214,13 +232,15 @@ test("the show moves to another screen and the laptop closes", async ({
   await expect(phone.getByTestId("delivery")).toHaveText("On screen");
 });
 
-test("a link from before private rooms says the room has ended", async ({
+test("a link from before private rooms asks for a reload", async ({
   browser,
 }) => {
   const page = await (await browser.newContext()).newPage();
   for (const address of ["/ABCDEF", "/r/ABCDEF"]) {
     await page.goto(address);
-    await expect(page.locator("h1")).toHaveText("That room has ended");
+    await expect(page.locator("h1")).toHaveText(
+      "That link is from an older version",
+    );
   }
 });
 
@@ -619,6 +639,16 @@ async function pair(browser: Browser) {
   await phone.goto(link);
   await expect(phone.getByTestId("connection")).toHaveText("Connected");
   return { screen, phone, link };
+}
+
+async function blockDirectConnections(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    window.RTCPeerConnection = class extends RTCPeerConnection {
+      constructor(config?: RTCConfiguration) {
+        super({ ...config, iceTransportPolicy: "relay" });
+      }
+    };
+  });
 }
 
 async function linkOf(screen: Page): Promise<string> {

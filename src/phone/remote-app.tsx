@@ -26,6 +26,7 @@ import { Toaster } from "@/ui/sonner";
 
 import type { Engine, Removal, Snapshot } from "../core/engine";
 import { readDrop } from "../core/drop";
+import type { Problem } from "../core/gate";
 import {
   becomeScreen,
   openLocalDecks,
@@ -72,9 +73,9 @@ let localDecks: Engine | null = null;
 
 export default function RemoteApp({ code }: { code: string }) {
   session ??= openSession("remote", code);
-  const { isIn } = useGate(session.gate);
+  const { isIn, problem } = useGate(session.gate);
   return isIn ? (
-    <Remote engine={session.engine} session={session} />
+    <Remote engine={session.engine} session={session} problem={problem} />
   ) : (
     <Waiting gate={session.gate} exitUrl="/screen" />
   );
@@ -94,11 +95,13 @@ export function LocalDecks() {
 export function Remote({
   engine,
   session,
+  problem = null,
   isLocal = false,
   onExit,
 }: {
   engine: Engine;
   session?: Session;
+  problem?: Problem | null;
   isLocal?: boolean;
   onExit?: () => void;
 }) {
@@ -406,6 +409,7 @@ export function Remote({
               engine={engine}
               display={display}
               devices={devices}
+              problem={problem}
               onEnd={() => setIsEnding(true)}
             />
           )}

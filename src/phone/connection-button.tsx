@@ -5,10 +5,12 @@ import { cn } from "@/lib/utils";
 
 import type { Engine } from "../core/engine";
 import { becomeScreen, remoteUrl } from "../core/session";
+import type { Problem } from "../core/gate";
 import type { Status } from "../core/types";
 import { QrCode } from "../lib/qr-code";
 import type { Displays } from "./displays";
 import { copyLink } from "../shared/copy-link";
+import { PROBLEMS } from "../shared/problems";
 import { Sheet } from "../shared/sheet";
 
 const ROW_CLASS =
@@ -18,14 +20,17 @@ export function ConnectionButton({
   engine,
   display,
   devices,
+  problem,
   onEnd,
 }: {
   engine: Engine;
   display: Displays | undefined;
   devices: Status[];
+  problem: Problem | null;
   onEnd: () => void;
 }) {
   const [isOpen, setIsOpen] = useState(false);
+  const explanation = display || !problem ? null : PROBLEMS[problem];
   const remotes = devices.filter((device) => device.role === "remote").length;
 
   return (
@@ -38,7 +43,11 @@ export function ConnectionButton({
         <span
           className={cn(
             "size-2.5 rounded-full",
-            display ? "bg-emerald-400" : "animate-pulse bg-amber-400",
+            display
+              ? "bg-emerald-400"
+              : explanation
+                ? "bg-red-400"
+                : "animate-pulse bg-amber-400",
           )}
         />
         <span>
@@ -49,7 +58,7 @@ export function ConnectionButton({
             data-testid="connection"
             className="mt-1 block text-sm leading-none"
           >
-            {summarize(display)}
+            {explanation?.label ?? summarize(display)}
           </span>
         </span>
       </button>
@@ -58,7 +67,7 @@ export function ConnectionButton({
         onOpenChange={setIsOpen}
         title={
           !display
-            ? "Looking for the screen"
+            ? (explanation?.title ?? "Looking for the screen")
             : display.count > 1
               ? `${display.count} screens connected`
               : "Screen connected"
@@ -66,7 +75,8 @@ export function ConnectionButton({
         description={
           display
             ? `${display.have} of ${display.total} files are on ${display.count > 1 ? "every screen" : "the screen"}${remotes > 0 ? `, and ${remotes} more remote${remotes > 1 ? "s" : ""} joined` : ""}.`
-            : "Keep the screen's page open and check that both devices are online. It reconnects by itself."
+            : (explanation?.text ??
+              "Keep the screen's page open and check that both devices are online. It reconnects by itself.")
         }
       >
         <div className="flex items-center gap-4 rounded-2xl bg-secondary p-4">

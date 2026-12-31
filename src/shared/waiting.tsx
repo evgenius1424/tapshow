@@ -1,8 +1,9 @@
 import type { Gate } from "../core/gate";
 import { useGate } from "../lib/use-engine";
+import { PROBLEMS } from "./problems";
 
 export function Waiting({ gate, exitUrl }: { gate: Gate; exitUrl: string }) {
-  const { isAsking, isDenied, number } = useGate(gate);
+  const { isAsking, isDenied, number, problem } = useGate(gate);
   return (
     <main className="flex h-dvh flex-col justify-between bg-background px-6 pt-[max(3rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
       {isDenied ? (
@@ -23,6 +24,8 @@ export function Waiting({ gate, exitUrl }: { gate: Gate; exitUrl: string }) {
             {number}
           </p>
         </div>
+      ) : problem ? (
+        <Notice {...PROBLEMS[problem]} />
       ) : (
         <Notice
           title="Connecting to the room"
