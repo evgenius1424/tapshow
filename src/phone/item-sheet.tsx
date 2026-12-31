@@ -1,7 +1,7 @@
 import { Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
-import { Button } from "@repo/ui/components/button";
+import { Button } from "@/ui/button";
 
 import type { Engine } from "../core/engine";
 import type { Item } from "../core/types";

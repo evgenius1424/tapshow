@@ -1,7 +1,7 @@
 import { Play } from "lucide-react";
 import { memo, useEffect, useMemo, useRef } from "react";
 
-import { cn } from "@repo/ui/lib/utils";
+import { cn } from "@/lib/utils";
 
 import type { Engine } from "../core/engine";
 import type { Item } from "../core/types";

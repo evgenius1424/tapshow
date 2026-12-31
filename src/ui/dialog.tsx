@@ -1,11 +1,9 @@
-"use client";
-
 import * as React from "react";
-import { cn } from "@repo/ui/lib/utils";
+import { cn } from "@/lib/utils";
 import { XIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 
-import { Button } from "@repo/ui/components/button";
+import { Button } from "@/ui/button";
 
 function Dialog({
   ...props

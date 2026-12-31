@@ -1,7 +1,7 @@
 import { Delete } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { cn } from "@repo/ui/lib/utils";
+import { cn } from "@/lib/utils";
 
 import type { Item } from "../core/types";
 import { isWordStart } from "./filter";

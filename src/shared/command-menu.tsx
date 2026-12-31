@@ -7,14 +7,14 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
-} from "@repo/ui/components/command";
+} from "@/ui/command";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogTitle,
-} from "@repo/ui/components/dialog";
-import { Kbd, KbdGroup } from "@repo/ui/components/kbd";
+} from "@/ui/dialog";
+import { Kbd, KbdGroup } from "@/ui/kbd";
 
 import type { Engine } from "../core/engine";
 import type { Item } from "../core/types";

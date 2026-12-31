@@ -18,8 +18,8 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@repo/ui/components/dropdown-menu";
-import { cn } from "@repo/ui/lib/utils";
+} from "@/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
 
 import type { Engine, Snapshot } from "../core/engine";
 import type { Deck } from "../core/types";

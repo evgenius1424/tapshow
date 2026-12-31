@@ -1,7 +1,7 @@
 import { useState } from "react";
 
-import { Button } from "@repo/ui/components/button";
-import { Input } from "@repo/ui/components/input";
+import { Button } from "@/ui/button";
+import { Input } from "@/ui/input";
 
 import type { Engine } from "../core/engine";
 import type { Deck } from "../core/types";

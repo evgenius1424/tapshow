@@ -8,7 +8,7 @@ import {
   Shuffle,
 } from "lucide-react";
 
-import { cn } from "@repo/ui/lib/utils";
+import { cn } from "@/lib/utils";
 
 import type { Engine } from "../core/engine";
 import type { Item, RoomState, Status } from "../core/types";

@@ -3,13 +3,13 @@ import {
   DialogContent,
   DialogDescription,
   DialogTitle,
-} from "@repo/ui/components/dialog";
+} from "@/ui/dialog";
 import {
   Drawer,
   DrawerContent,
   DrawerDescription,
   DrawerTitle,
-} from "@repo/ui/components/drawer";
+} from "@/ui/drawer";
 
 import { isDesktop } from "../lib/device";
 

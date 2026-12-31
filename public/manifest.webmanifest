@@ -1,6 +1,6 @@
 {
-  "name": "Spielenium Remote",
-  "short_name": "Remote",
+  "name": "Tapshow",
+  "short_name": "Tapshow",
   "start_url": "/remote",
   "scope": "/",
   "display": "standalone",

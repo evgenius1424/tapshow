@@ -1,13 +1,13 @@
 # Remote protocol checks
 
-Run from the repository root with Rust stable and the workspace dependencies installed.
+Run from the repository root with Rust stable and the dependencies installed.
 
 ```sh
 cargo install --locked --version '=0.24.12' tla-checker
-bash apps/remote/spec/check.sh
-LARGE=1 TRACES=/tmp/remote-traces bash apps/remote/spec/check.sh
-SEEDS=10000 pnpm --filter remote exec vitest run chaos
-FIRST_SEED=6 SEEDS=1 pnpm --filter remote exec vitest run chaos
+pnpm models
+LARGE=1 TRACES=/tmp/remote-traces pnpm models
+SEEDS=10000 pnpm exec vitest run chaos
+FIRST_SEED=6 SEEDS=1 pnpm exec vitest run chaos
 ```
 
 The runner first checks a bad invariant, a deadlock, unfair stuttering, an impossible eventuality on a loop, and the same progress action under weak fairness. This release reports exit 1 for several distinct failures. We require matching diagnostics. Every protocol model also has a negated reachability witness and one run per disabled guard. Only the deck sort trace is checked in, because the deck test reads it. Set TRACES to write the counterexample of every mutant run. Those inform hand-written schedules, not automatic refinement checks.

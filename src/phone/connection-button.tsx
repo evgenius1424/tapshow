@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { cn } from "@repo/ui/lib/utils";
+import { cn } from "@/lib/utils";
 
 import type { Engine } from "../core/engine";
 import { remoteUrl, screenUrl } from "../core/session";

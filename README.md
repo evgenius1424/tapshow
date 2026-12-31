@@ -1,4 +1,6 @@
-# Spielenium Remote
+# Tapshow
+
+**Tap it here. Show it there.** Your phone is the remote, any browser is the big screen, and your files stay on your devices.
 
 Open the site on the big screen, scan the code with a phone, and tap what should be shown.
 
@@ -84,3 +86,14 @@ Guest Wi-Fi and some mobile networks block direct connections. Create a TURN key
 | `→` `←` `PageDown` `PageUp` | Next, previous |
 | `B` or `.`                  | Black screen   |
 | `F` or `Enter`              | Full screen    |
+
+## Development
+
+```sh
+pnpm install
+pnpm dev
+pnpm check
+pnpm e2e
+```
+
+[AGENTS.md](AGENTS.md) has the rules for changing the code, and [spec/README.md](spec/README.md) covers the TLA+ models.

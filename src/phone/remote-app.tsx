@@ -21,8 +21,8 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { Button } from "@repo/ui/components/button";
-import { Toaster } from "@repo/ui/components/sonner";
+import { Button } from "@/ui/button";
+import { Toaster } from "@/ui/sonner";
 
 import type { Engine, Removal } from "../core/engine";
 import { readDrop } from "../core/drop";

@@ -1,8 +1,8 @@
 import { ClipboardPaste, FolderArchive, Images } from "lucide-react";
 import { useRef, useState } from "react";
 
-import { Button } from "@repo/ui/components/button";
-import { Textarea } from "@repo/ui/components/textarea";
+import { Button } from "@/ui/button";
+import { Textarea } from "@/ui/textarea";
 
 import { Sheet } from "./sheet";
 

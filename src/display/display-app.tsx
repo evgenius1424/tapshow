@@ -14,7 +14,7 @@ import {
   Plus,
 } from "lucide-react";
 
-import { Toaster } from "@repo/ui/components/sonner";
+import { Toaster } from "@/ui/sonner";
 
 import { readDrop } from "../core/drop";
 import {
