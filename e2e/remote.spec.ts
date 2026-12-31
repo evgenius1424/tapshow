@@ -25,7 +25,9 @@ test("a phone runs a 100 picture game on the screen", async ({ browser }) => {
   });
   await phone.locator("[data-item]", { hasText: "animal 042" }).click();
   await expect(phone.getByTestId("delivery")).toHaveText("On screen");
-  await expect(screen.getByTestId("stage").locator("img").last()).toBeVisible();
+  await expect(
+    screen.getByTestId("stage").getByTestId("picture"),
+  ).toBeVisible();
   await expect(screen.locator("body")).not.toContainText("animal");
   expect(await screen.title()).not.toContain("animal");
 
@@ -385,7 +387,9 @@ test("content added on the screen reaches the phone and back", async ({
     );
   });
   await tile(phone, "secret dog").click();
-  await expect(screen.getByTestId("stage").locator("img").last()).toBeVisible();
+  await expect(
+    screen.getByTestId("stage").getByTestId("picture"),
+  ).toBeVisible();
   await expect(screen.locator("body")).not.toContainText("secret");
 
   const editor = await screen.context().newPage();
@@ -432,13 +436,95 @@ test("a backup brings a deck back in another room", async ({ browser }) => {
   await expect(other.phone.getByRole("button", { name: "Pets" })).toBeVisible();
   await tile(other.phone, "AC/DC: live?").click();
   await expect(
-    other.screen.getByTestId("stage").locator("img").last(),
+    other.screen.getByTestId("stage").getByTestId("picture"),
   ).toBeVisible();
   await expect(other.screen.locator("body")).not.toContainText("AC/DC");
 
   await other.phone.getByRole("button", { name: "My deck (restored)" }).click();
   await other.phone.getByRole("menuitem", { name: /^My deck 1$/ }).click();
   await expect(tile(other.phone, "Keep me")).toBeVisible();
+});
+
+test("quick taps end on the last picture and leave nothing behind", async ({
+  browser,
+}) => {
+  const { screen, phone } = await pair(browser);
+  await addPictures(screen, phone);
+  await expect(phone.getByTestId("connection")).toHaveText("Connected", {
+    timeout: 30_000,
+  });
+  const stage = screen.getByTestId("stage");
+  await phone.getByRole("button", { name: "Keyboard" }).click();
+  await tile(phone, "animal 000").click();
+  await expect(stage).toBeVisible();
+  await screen.evaluate(() => {
+    const seen = { empty: 0 };
+    Object.assign(window, { seen });
+    const watch = () => {
+      if (!document.querySelector("[data-testid=stage]")) seen.empty += 1;
+      requestAnimationFrame(watch);
+    };
+    watch();
+  });
+  const next = phone.getByRole("button", { name: "Next" });
+  for (let count = 0; count < 8; count += 1) await next.click();
+  await phone.getByRole("button", { name: "Previous" }).click();
+  await expect(phone.getByTestId("delivery")).toHaveText("On screen");
+  await expect(phone.locator("[data-item][data-state=live]")).toHaveText(
+    "animal 007",
+  );
+  await expect(screen.locator("[data-layer=shown]")).toHaveCount(1);
+  expect(
+    await screen.evaluate(
+      () => (window as unknown as { seen: { empty: number } }).seen.empty,
+    ),
+  ).toBe(0);
+
+  await phone.getByRole("button", { name: "Hide from screen" }).click();
+  await expect(screen.getByTestId("blank")).toHaveCSS("opacity", "1");
+  const before = await stage.getByTestId("picture").getAttribute("src");
+  await screen.evaluate((old) => {
+    const leaks: number[] = [];
+    Object.assign(window, { leaks });
+    const watch = () => {
+      const blank = document.querySelector("[data-testid=blank]")!;
+      const picture = document.querySelector(
+        "[data-testid=stage] [data-testid=picture]",
+      );
+      const opacity = Number(getComputedStyle(blank).opacity);
+      if (opacity < 1 && picture?.getAttribute("src") === old)
+        leaks.push(opacity);
+      requestAnimationFrame(watch);
+    };
+    watch();
+  }, before);
+  await tile(phone, "animal 001").click();
+  await phone.getByRole("button", { name: "Show on screen" }).click();
+  await expect(screen.getByTestId("blank")).toHaveCSS("opacity", "0");
+  expect(
+    await screen.evaluate(
+      () => (window as unknown as { leaks: number[] }).leaks,
+    ),
+  ).toEqual([]);
+});
+
+test("the app opens without a network after the first visit", async ({
+  browser,
+}) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto("/screen");
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+    while (!navigator.serviceWorker.controller)
+      await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  const code = await page.getByTestId("room-code").innerText();
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByTestId("room-code")).toHaveText(code);
+  await page.goto("/r/ABCDEF");
+  await expect(page.getByTestId("connection")).toBeVisible();
 });
 
 async function pastePicture(page: Page, color: string): Promise<void> {

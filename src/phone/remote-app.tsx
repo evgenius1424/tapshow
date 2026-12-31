@@ -54,6 +54,9 @@ const SORT_KEY = "tapshow:sort";
 const PAD_KEY = "tapshow:type-pad";
 const PAD_MIN_ITEMS = 9;
 const UNDO_TOAST = "undo";
+const UNDO_MS = 5_000;
+const TOAST_MS = 2_500;
+const TOAST_TOP = "calc(max(0.75rem, env(safe-area-inset-top)) + 6.75rem)";
 
 let session: Engine | null = null;
 
@@ -134,6 +137,22 @@ export function Remote({
 
   const pick = onExit || room.blank ? setOpenItemId : show;
 
+  const step = (direction: 1 | -1) =>
+    order.at((order.indexOf(room.live ?? "") + direction) % order.length);
+  const upcoming = [
+    best?.id,
+    openItemId,
+    selection.cursor,
+    step(1),
+    step(-1),
+    engine.pickRandom(order),
+  ].filter((id) => typeof id === "string");
+  const hints = upcoming.join("\n");
+  useEffect(() => {
+    engine.hint(hints ? hints.split("\n") : []);
+  }, [engine, hints]);
+  const aim = (id: string) => engine.hint([id, ...upcoming]);
+
   const type = (key: string) => {
     selection.clear();
     setQuery((current) => {
@@ -169,6 +188,7 @@ export function Remote({
     else selection.clear();
     toast(`Removed ${removal.entries.length}.`, {
       id: UNDO_TOAST,
+      duration: UNDO_MS,
       action: { label: "Undo", onClick: undo },
     });
   };
@@ -440,6 +460,7 @@ export function Remote({
           onSelect={selection.select}
           onShow={pick}
           onOpen={setOpenItemId}
+          onAim={aim}
         />
       )}
 
@@ -509,7 +530,14 @@ export function Remote({
         onRemove={removeOpen}
         onClose={() => setOpenItemId(null)}
       />
-      {!onExit && <Toaster theme="dark" position="top-center" />}
+      {!onExit && (
+        <Toaster
+          theme="dark"
+          position="top-center"
+          duration={TOAST_MS}
+          mobileOffset={{ top: TOAST_TOP }}
+        />
+      )}
     </main>
   );
 }
@@ -552,7 +580,7 @@ function SelectionPill({
         type="button"
         aria-label="Clear selection"
         onClick={onClear}
-        className="grid size-9 place-items-center rounded-full"
+        className="press grid size-9 place-items-center rounded-full"
       >
         <X className="size-5" />
       </button>
@@ -584,7 +612,7 @@ function QueryPill({
         type="button"
         aria-label="Clear"
         onClick={onClear}
-        className="ml-auto grid size-9 place-items-center rounded-full"
+        className="press ml-auto grid size-9 place-items-center rounded-full"
       >
         <X className="size-5" />
       </button>
@@ -622,7 +650,7 @@ function SearchField({
         type="button"
         aria-label="Close search"
         onClick={onClose}
-        className="grid size-9 place-items-center rounded-full"
+        className="press grid size-9 place-items-center rounded-full"
       >
         <X className="size-5" />
       </button>

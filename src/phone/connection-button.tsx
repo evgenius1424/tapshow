@@ -29,7 +29,7 @@ export function ConnectionButton({
         type="button"
         onClick={() => setIsOpen(true)}
         data-testid="connection"
-        className="flex h-11 items-center gap-2 rounded-full bg-secondary px-4 text-[15px] font-medium"
+        className="press flex h-11 shrink-0 items-center gap-2 rounded-full bg-secondary px-4 text-[15px] font-medium tabular-nums"
       >
         <span
           className={cn(
@@ -70,7 +70,7 @@ export function ConnectionButton({
             <button
               type="button"
               onClick={() => void copyLink(remoteUrl(engine.code))}
-              className="mt-2 h-11 rounded-full bg-accent px-4 text-[15px] font-medium"
+              className="press mt-2 h-11 rounded-full bg-accent px-4 text-[15px] font-medium"
             >
               Copy link
             </button>
@@ -88,13 +88,13 @@ export function ConnectionButton({
               onClick={() =>
                 void copyLink(screenUrl(engine.code), SCREEN_COPIED)
               }
-              className="h-11 rounded-full bg-accent px-4 text-[15px] font-medium"
+              className="press h-11 rounded-full bg-accent px-4 text-[15px] font-medium"
             >
               Copy screen link
             </button>
             <a
               href={screenUrl(engine.code)}
-              className="flex h-11 items-center rounded-full bg-accent px-4 text-[15px] font-medium"
+              className="press flex h-11 items-center rounded-full bg-accent px-4 text-[15px] font-medium"
             >
               Use this device
             </a>

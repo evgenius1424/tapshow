@@ -1,5 +1,3 @@
-import { joinRoom as joinMqtt } from "@trystero-p2p/mqtt";
-import { joinRoom as joinNostr } from "@trystero-p2p/nostr";
 import type {
   JoinRoomConfig,
   JsonValue,
@@ -13,7 +11,8 @@ import type { Link, LinkHandlers, Message } from "./types";
 
 const APP_ID = "evgenius1424/tapshow";
 const MAX_RECEIVE_BYTES = 1024 ** 3;
-const PING_TIMEOUT_MS = 2_500;
+const PING_TIMEOUT_MS = 1_500;
+const PAINT_LIMIT_MS = 100;
 const REJOIN_COOLDOWN_MS = 6_000;
 
 const NOSTR_RELAYS = readUrls(import.meta.env.VITE_NOSTR_RELAYS, [
@@ -28,15 +27,15 @@ const MQTT_BROKERS = readUrls(import.meta.env.VITE_MQTT_BROKERS, [
   "wss://broker.hivemq.com:8884/mqtt",
 ]);
 
-type Join = (config: JoinRoomConfig, code: string) => Room;
+type Join = (config: JoinRoomConfig, code: string) => Room | Promise<Room>;
 
 export function createLinks(code: string): Link[] {
   return [
     ...(NOSTR_RELAYS.length > 0
-      ? [createLink(joinNostr, NOSTR_RELAYS, code)]
+      ? [lazyLink(() => import("@trystero-p2p/nostr"), NOSTR_RELAYS, code)]
       : []),
     ...(MQTT_BROKERS.length > 0
-      ? [createLink(joinMqtt, MQTT_BROKERS, code)]
+      ? [lazyLink(() => import("@trystero-p2p/mqtt"), MQTT_BROKERS, code)]
       : []),
   ];
 }
@@ -53,7 +52,7 @@ export function createLink(join: Join, urls: string[], code: string): Link {
   const connect = async () => {
     const turnConfig = (await loadTurnServers()) as TurnServerConfig[];
     if (closed) return;
-    room = join(
+    const joined = await join(
       {
         appId: APP_ID,
         ...(import.meta.env.VITE_TEST_STUN
@@ -70,6 +69,11 @@ export function createLink(join: Join, urls: string[], code: string): Link {
       },
       code,
     );
+    if (closed) {
+      void joined.leave().catch(() => undefined);
+      return;
+    }
+    room = joined;
     joinedAt = Date.now();
     const active = room;
     messages = room.makeAction<JsonValue>("msg");
@@ -150,6 +154,38 @@ export function createLink(join: Join, urls: string[], code: string): Link {
       room = messages = blobs = null;
     },
   };
+}
+
+function lazyLink(
+  load: () => Promise<{ joinRoom: Join }>,
+  urls: string[],
+  code: string,
+): Link {
+  let library: ReturnType<typeof load> | undefined;
+  const loadOnce = () => {
+    library ??= nextPaint().then(load);
+    library.catch(() => (library = undefined));
+    return library;
+  };
+  const link = createLink(
+    async (config, room) => (await loadOnce()).joinRoom(config, room),
+    urls,
+    code,
+  );
+  return {
+    ...link,
+    start: (handlers) => {
+      loadOnce().catch(() => undefined);
+      link.start(handlers);
+    },
+  };
+}
+
+function nextPaint(): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, PAINT_LIMIT_MS);
+    requestAnimationFrame(() => setTimeout(resolve));
+  });
 }
 
 async function hasLivePeer(room: Room): Promise<boolean> {

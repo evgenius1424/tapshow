@@ -37,6 +37,35 @@ describe("Engine", () => {
     expect(hub.transfers[0]).toBe(wanted);
   });
 
+  it("tells the screen what may come next, also after a reconnect", async () => {
+    const hub = new Hub();
+    const phone = await open(hub, "remote");
+    await addPictures(phone, 50);
+    phone.hint([itemId(phone, 40)]);
+    const screen = await open(hub, "display");
+    await settle();
+    expect(screen.getSnapshot().upcoming).toEqual([itemId(phone, 40)]);
+    expect(liveLabel(screen)).toBeUndefined();
+
+    hub.disconnect("remote");
+    phone.hint([itemId(phone, 7), itemId(phone, 8)]);
+    hub.connect("remote");
+    await settle();
+    expect(screen.getSnapshot().upcoming).toEqual([
+      itemId(phone, 7),
+      itemId(phone, 8),
+    ]);
+  });
+
+  it("shows the random picture it announced", async () => {
+    const phone = await open(new Hub(), "remote");
+    await addPictures(phone, 20);
+    const announced = phone.pickRandom();
+    phone.random();
+    expect(phone.getSnapshot().room.live).toBe(announced);
+    expect(phone.pickRandom()).not.toBe(announced);
+  });
+
   it("applies only the latest choice made while disconnected", async () => {
     const hub = new Hub();
     const phone = await open(hub, "remote");

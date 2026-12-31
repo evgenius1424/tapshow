@@ -46,6 +46,11 @@ export type ImportResult = {
   failed: number;
   items: Item[];
 };
+const collator = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: "base",
+});
+
 type Source = { path: string; blob: Blob };
 
 export async function importFiles(
@@ -188,7 +193,7 @@ export function stripSharedRoot<T extends { path: string }>(sources: T[]): T[] {
 }
 
 export function compareLabels(a: string, b: string): number {
-  return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+  return collator.compare(a, b);
 }
 
 async function toItem(

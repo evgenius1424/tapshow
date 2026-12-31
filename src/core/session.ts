@@ -4,6 +4,7 @@ import { createLinks } from "./links";
 import { createBrowserStore } from "./store";
 import type { Role } from "./types";
 
+const SCREEN_CACHE_BYTES = 512 * 1024 * 1024;
 const DEVICE_KEY = "tapshow:device";
 const DISPLAY_ROOM_KEY = "tapshow:display-room";
 const REMOTE_ROOM_KEY = "tapshow:remote-room";
@@ -18,7 +19,9 @@ export function openSession(role: Role, code: string): Engine {
     code,
     role,
     deviceId: `${readOrCreate(DEVICE_KEY, createId)}:${role}`,
-    store: createBrowserStore(),
+    store: createBrowserStore(
+      role === "display" ? SCREEN_CACHE_BYTES : undefined,
+    ),
     links: createLinks(code),
   });
   void engine.start();

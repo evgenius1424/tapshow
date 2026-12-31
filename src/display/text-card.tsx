@@ -1,8 +1,9 @@
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 
 const MIN_FONT_PX = 24;
+const FONT_LIMIT_MS = 300;
 
-export function TextCard({ text }: { text: string }) {
+export function TextCard({ text, ready }: { text: string; ready: () => void }) {
   const frameRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLParagraphElement>(null);
 
@@ -13,9 +14,22 @@ export function TextCard({ text }: { text: string }) {
     const resize = () => fit(frame, label);
     const observer = new ResizeObserver(resize);
     observer.observe(frame);
-    void document.fonts.ready.then(resize);
     resize();
     return () => observer.disconnect();
+  }, [text]);
+
+  const reveal = useEffectEvent(() => {
+    if (frameRef.current && textRef.current)
+      fit(frameRef.current, textRef.current);
+    ready();
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadFont(text).then(() => !cancelled && reveal());
+    return () => {
+      cancelled = true;
+    };
   }, [text]);
 
   return (
@@ -33,6 +47,15 @@ export function TextCard({ text }: { text: string }) {
       </div>
     </div>
   );
+}
+
+async function loadFont(text: string): Promise<void> {
+  const font = '600 1em "Onest Variable"';
+  if (document.fonts.check(font, text)) return;
+  await Promise.race([
+    document.fonts.load(font, text).catch(() => undefined),
+    new Promise((resolve) => setTimeout(resolve, FONT_LIMIT_MS)),
+  ]);
 }
 
 function fit(frame: HTMLElement, label: HTMLElement): void {

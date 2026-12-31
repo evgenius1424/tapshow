@@ -50,7 +50,7 @@ export function DeckMenu({
 }) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="flex h-11 min-w-0 items-center gap-1.5 rounded-full px-2 text-xl font-semibold tracking-tight outline-none">
+      <DropdownMenuTrigger className="press flex h-11 min-w-0 items-center gap-1.5 rounded-full px-2 text-xl font-semibold tracking-tight outline-none">
         <span className="truncate">{deck?.name ?? "Decks"}</span>
         <ChevronDown className="size-5 shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>

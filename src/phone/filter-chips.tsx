@@ -50,7 +50,7 @@ function Chip({
     <button
       type="button"
       aria-pressed={isActive}
-      className="h-11 shrink-0 rounded-full bg-secondary px-4 text-[15px] font-medium whitespace-nowrap text-muted-foreground tabular-nums aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+      className="press h-11 shrink-0 rounded-full bg-secondary px-4 text-[15px] font-medium whitespace-nowrap text-muted-foreground tabular-nums aria-pressed:bg-primary aria-pressed:text-primary-foreground"
       {...props}
     />
   );

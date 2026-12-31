@@ -7,7 +7,7 @@ import { Textarea } from "@/ui/textarea";
 import { Sheet } from "./sheet";
 
 const TILE_CLASS =
-  "flex h-28 flex-col justify-between rounded-2xl bg-secondary p-3.5 text-left text-[15px] leading-tight font-medium active:bg-accent [&_svg]:size-6";
+  "press flex h-28 flex-col justify-between rounded-2xl bg-secondary p-3.5 text-left text-[15px] leading-tight font-medium active:bg-accent [&_svg]:size-6";
 const FILE_TYPES = ".zip,.json,.txt,.csv,image/*,video/*";
 
 export function AddSheet({

@@ -56,6 +56,7 @@ export type Message =
   | { t: "state"; state: RoomState }
   | { t: "deck"; deck: Deck }
   | { t: "status"; status: Status }
+  | { t: "hint"; ids: string[] }
   | { t: "want"; hash: string }
   | { t: "lack"; hash: string };
 
@@ -86,6 +87,8 @@ export type Store = {
   saveRoom: (key: string, state: RoomState) => Promise<void>;
   blobKeys: () => Promise<string[]>;
   getBlob: (hash: string) => Promise<Blob | undefined>;
+  peekBlob?: (hash: string) => Blob | undefined;
+  warmBlobs?: (hashes: string[]) => Promise<void>;
   putBlob: (hash: string, blob: Blob) => Promise<void>;
   deleteBlobs: (hashes: string[]) => Promise<void>;
 };

@@ -1,19 +1,14 @@
-const CACHE = "tapshow-v1";
-const NAVIGATION_TIMEOUT_MS = 3000;
+const VERSION = "__VERSION__";
+const ASSETS = ["__ASSETS__"];
+const CACHE = `tapshow-${VERSION}`;
+const KEPT_VERSIONS = 2;
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((cache) => cache.add("/"))
-      .then(() => self.skipWaiting()),
-  );
+  event.waitUntil(precache().then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    Promise.all([self.clients.claim(), caches.delete("spielenium-v1")]),
-  );
+  event.waitUntil(dropOldVersions().then(() => self.clients.claim()));
 });
 
 self.addEventListener("fetch", (event) => {
@@ -25,24 +20,29 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(loadAsset(request));
 });
 
+async function precache() {
+  const cache = await caches.open(CACHE);
+  await Promise.all([
+    cache.add(new Request("/", { cache: "reload" })),
+    ...ASSETS.map(async (path) => {
+      const known = await caches.match(path, { ignoreVary: true });
+      if (known) await cache.put(path, known);
+      else await cache.add(path);
+    }),
+  ]);
+}
+
+async function dropOldVersions() {
+  const names = (await caches.keys()).filter((name) => name !== CACHE);
+  const old = names.slice(0, Math.max(0, names.length - KEPT_VERSIONS + 1));
+  await Promise.all(old.map((name) => caches.delete(name)));
+}
+
 async function loadPage(request) {
   const cache = await caches.open(CACHE);
-  try {
-    const response = await fetch(request, {
-      signal: AbortSignal.timeout(NAVIGATION_TIMEOUT_MS),
-    });
-    if (response.ok) await cache.put("/", response.clone());
-    return response;
-  } catch {
-    return (await cache.match("/")) ?? Response.error();
-  }
+  return (await cache.match("/", { ignoreVary: true })) ?? fetch(request);
 }
 
 async function loadAsset(request) {
-  const cache = await caches.open(CACHE);
-  const cached = await cache.match(request);
-  if (cached) return cached;
-  const response = await fetch(request);
-  if (response.ok) await cache.put(request, response.clone());
-  return response;
+  return (await caches.match(request, { ignoreVary: true })) ?? fetch(request);
 }

@@ -3,16 +3,21 @@ import {
   delMany,
   entries,
   get,
+  getMany,
   keys,
   set,
   update,
 } from "idb-keyval";
+import { BlobCache } from "./blob-cache";
 import { hashBlob } from "./ids";
 import { mergeStored, mergeRooms } from "./deck";
 import type { DeckRecord, RoomState, Store, StoredDeck } from "./types";
 type Bytes = { buffer: ArrayBuffer; type: string };
 
-export function createBrowserStore(): Store {
+const DEFAULT_CACHE_BYTES = 64 * 1024 * 1024;
+
+export function createBrowserStore(cacheBytes = DEFAULT_CACHE_BYTES): Store {
+  const cache = new BlobCache(cacheBytes);
   const decks = resilient<DeckRecord>("spielenium-v2-decks", mergeStored);
   const rooms = resilient<RoomState>("spielenium-v2-rooms", mergeRooms);
   const blobs = resilient<Bytes>("spielenium-v2-blobs");
@@ -69,15 +74,33 @@ export function createBrowserStore(): Store {
     loadRoom: (key) => rooms.get(key),
     saveRoom: (key, state) => rooms.set(key, state),
     blobKeys: async () => [...new Set([...(await blobs.keys()), ...borrowed])],
+    peekBlob: (hash) => cache.peek(hash),
+    warmBlobs: async (hashes) => {
+      const cold = hashes.filter((hash) => !cache.peek(hash));
+      (await blobs.getMany(cold)).forEach((bytes, index) => {
+        if (bytes) cache.set(cold[index]!, toBlob(bytes));
+      });
+    },
     getBlob: async (hash) => {
+      const cached = cache.peek(hash);
+      if (cached) return cached;
       const bytes =
         (await blobs.get(hash)) ??
         (borrowed.has(hash) ? await legacyBlobs.get(hash) : undefined);
-      return bytes && new Blob([bytes.buffer], { type: bytes.type });
+      if (!bytes) return undefined;
+      const blob = toBlob(bytes);
+      cache.set(hash, blob);
+      return blob;
     },
-    putBlob: async (hash, blob) =>
-      blobs.set(hash, { buffer: await blob.arrayBuffer(), type: blob.type }),
+    putBlob: async (hash, blob) => {
+      await blobs.set(hash, {
+        buffer: await blob.arrayBuffer(),
+        type: blob.type,
+      });
+      cache.set(hash, blob);
+    },
     deleteBlobs: async (hashes) => {
+      hashes.forEach((hash) => cache.delete(hash));
       if (clean && decks.healthy() && blobs.healthy())
         await blobs.delete(hashes);
     },
@@ -130,6 +153,10 @@ export function createBrowserStore(): Store {
   }
 }
 
+function toBlob({ buffer, type }: Bytes): Blob {
+  return new Blob([buffer], { type });
+}
+
 function resilient<T>(name: string, merge?: (a: T, b: T) => T) {
   const memory = new Map<string, T>();
   const database = open(name);
@@ -151,6 +178,10 @@ function resilient<T>(name: string, merge?: (a: T, b: T) => T) {
         : undefined;
       const local = memory.get(key);
       return local === undefined ? disk : combine(disk, local);
+    },
+    async getMany(ids: string[]) {
+      if (!database || ids.length === 0) return [];
+      return getMany<T | undefined>(ids, database).catch(() => []);
     },
     async insert(key: string, value: T) {
       try {
