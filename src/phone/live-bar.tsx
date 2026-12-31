@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { Button } from "@/ui/button";
 
 import type { Engine } from "../core/engine";
 import type { Item, RoomState, Status } from "../core/types";
@@ -37,14 +38,24 @@ export function LiveBar({
   children?: React.ReactNode;
 }) {
   const isDelivered = item !== null && display?.showing === item.id;
-  const hide = (
+  const hide = room.blank ? (
+    <Button
+      onClick={() => engine.setBlank(false)}
+      className={cn(
+        "h-14 flex-1 rounded-2xl text-lg",
+        children && "h-12 flex-none px-4 text-base",
+      )}
+    >
+      <Eye className="size-5" />
+      Show again
+    </Button>
+  ) : (
     <Control
-      label={room.blank ? "Show again" : "Hide from screen"}
-      isActive={room.blank}
-      onClick={() => engine.setBlank(!room.blank)}
+      label="Hide from screen"
+      onClick={() => engine.setBlank(true)}
       className={children ? "h-12 w-14 flex-none" : undefined}
     >
-      {room.blank ? <Eye /> : <EyeOff />}
+      <EyeOff />
     </Control>
   );
   return (
@@ -69,8 +80,19 @@ export function LiveBar({
                 className="size-9 shrink-0 rounded-xl bg-black/10"
               />
             )}
-            <span className="truncate">Show {best.label}</span>
+            <span className="truncate">
+              {room.blank ? "Open" : "Show"} {best.label}
+            </span>
           </button>
+        ) : room.blank ? (
+          <div className="min-w-0 flex-1" data-testid="hidden-notice">
+            <p className="text-[17px] leading-tight font-semibold">
+              The screen is black
+            </p>
+            <p className="mt-0.5 truncate text-sm text-muted-foreground">
+              {item ? `Hidden: ${item.label}` : "Edit in private."}
+            </p>
+          </div>
         ) : item ? (
           <>
             <Thumb
@@ -89,10 +111,10 @@ export function LiveBar({
                 <span
                   className={cn(
                     "size-2 rounded-full",
-                    isDelivered && !room.blank ? "bg-live" : "bg-white/30",
+                    isDelivered ? "bg-live" : "bg-white/30",
                   )}
                 />
-                {describe(display, isDelivered, room.blank)}
+                {describe(display, isDelivered)}
               </p>
             </div>
             {item.kind === "video" && (
@@ -122,16 +144,22 @@ export function LiveBar({
       </div>
       {children || (
         <div className="mt-3 flex gap-2 lg:mt-0 lg:w-96">
-          <Control label="Previous" onClick={() => engine.step(-1, order)}>
-            <ChevronLeft />
-          </Control>
+          {!room.blank && (
+            <Control label="Previous" onClick={() => engine.step(-1, order)}>
+              <ChevronLeft />
+            </Control>
+          )}
           {hide}
-          <Control label="Random" onClick={() => engine.random(order)}>
-            <Shuffle />
-          </Control>
-          <Control label="Next" onClick={() => engine.step(1, order)}>
-            <ChevronRight />
-          </Control>
+          {!room.blank && (
+            <>
+              <Control label="Random" onClick={() => engine.random(order)}>
+                <Shuffle />
+              </Control>
+              <Control label="Next" onClick={() => engine.step(1, order)}>
+                <ChevronRight />
+              </Control>
+            </>
+          )}
         </div>
       )}
     </footer>
@@ -140,13 +168,11 @@ export function LiveBar({
 
 function Control({
   label,
-  isActive = false,
   className,
   onClick,
   children,
 }: {
   label: string;
-  isActive?: boolean;
   className?: string;
   onClick: () => void;
   children: React.ReactNode;
@@ -155,13 +181,12 @@ function Control({
     <button
       type="button"
       aria-label={label}
-      aria-pressed={isActive}
       onClick={() => {
         navigator.vibrate?.(8);
         onClick();
       }}
       className={cn(
-        "grid h-14 flex-1 place-items-center rounded-2xl bg-secondary transition-[scale,background-color] active:scale-95 active:bg-accent aria-pressed:bg-primary aria-pressed:text-primary-foreground [&_svg]:size-6",
+        "grid h-14 flex-1 place-items-center rounded-2xl bg-secondary transition-[scale,background-color] active:scale-95 active:bg-accent [&_svg]:size-6",
         className,
       )}
     >
@@ -170,13 +195,8 @@ function Control({
   );
 }
 
-function describe(
-  display: Status | undefined,
-  isDelivered: boolean,
-  isBlank: boolean,
-): string {
+function describe(display: Status | undefined, isDelivered: boolean): string {
   if (!display) return "Appears when the screen is back";
-  if (isBlank) return "Hidden, the screen is black";
   if (display.needsTap) return "Playing muted. Click the screen for sound";
   return isDelivered ? "On screen" : "Sending…";
 }

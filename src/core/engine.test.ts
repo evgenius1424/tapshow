@@ -182,6 +182,36 @@ describe("Engine", () => {
     expect(screen.getSnapshot()).toMatchObject({ have: 3, total: 3 });
   });
 
+  it("keeps the screen black while the deck is edited", async () => {
+    const hub = new Hub();
+    const phone = await open(hub, "remote");
+    const screen = await open(hub, "display");
+    await addPictures(phone, 3);
+    phone.show(itemId(phone, 0));
+    phone.setBlank(true);
+
+    phone.step(1);
+    phone.random();
+    await settle();
+    expect(screen.getSnapshot().room.blank).toBe(true);
+    expect(liveLabel(screen)).toBe("picture 0");
+
+    phone.removeItems([itemId(phone, 0)]);
+    await addPictures(phone, 5);
+    await phone.deleteDeck(phone.createDeck("Drafts"));
+    await settle();
+    expect(screen.getSnapshot().room).toMatchObject({
+      blank: true,
+      live: null,
+    });
+
+    await addPictures(phone, 2);
+    phone.show(itemId(phone, 1));
+    await settle();
+    expect(screen.getSnapshot().room.blank).toBe(false);
+    expect(liveLabel(screen)).toBe("picture 1");
+  });
+
   it("brings removed items back in place on every device", async () => {
     const hub = new Hub();
     const phone = await open(hub, "remote");

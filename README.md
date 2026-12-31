@@ -32,6 +32,12 @@ Every device can edit at the same time, also while offline. Additions, removals 
 
 Phones skip originals over 50 MB and keep only the preview.
 
+## Working in private
+
+The eye button on the phone, **Black screen** in the command menu, or `B` on the screen turns the screen black. It stays black until **Show again**, on every device and after a reload.
+
+Meanwhile, adding, renaming, removing and switching decks change nothing on the screen, and tapping an item opens it privately. **Show on screen** inside an item turns the screen back on with that item.
+
 ## Backups
 
 **Back up this deck** and **Back up all decks** in the deck menu, or in the command menu, save a ZIP with the original names, categories and order. Pictures and videos inside are ordinary files in folders.
