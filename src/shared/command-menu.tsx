@@ -39,7 +39,8 @@ export function CommandMenu({
   placeholder,
   actions,
   search,
-  onShow,
+  itemsHeading,
+  onPick,
 }: {
   engine: Engine;
   open: boolean;
@@ -47,7 +48,8 @@ export function CommandMenu({
   placeholder: string;
   actions: Action[];
   search?: (query: string) => Item[];
-  onShow?: (id: string) => void;
+  itemsHeading?: string;
+  onPick?: (id: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const items = useMemo(
@@ -109,12 +111,12 @@ export function CommandMenu({
           />
           <CommandList className="max-h-[min(56vh,30rem)] scroll-py-2 p-2">
             {items.length > 0 && (
-              <CommandGroup heading="Show on the screen">
+              <CommandGroup heading={itemsHeading}>
                 {items.map((item) => (
                   <CommandItem
                     key={item.id}
                     value={item.id}
-                    onSelect={() => run(() => onShow?.(item.id))}
+                    onSelect={() => run(() => onPick?.(item.id))}
                     className={ROW_CLASS}
                   >
                     {item.kind !== "text" && (

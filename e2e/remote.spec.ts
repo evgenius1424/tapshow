@@ -35,6 +35,49 @@ test("a phone runs a 100 picture game on the screen", async ({ browser }) => {
   await expect(screen.getByTestId("blank")).toHaveCSS("opacity", "0");
 });
 
+test("the deck is edited in private while the screen is black", async ({
+  browser,
+}) => {
+  const { screen, phone } = await pair(browser);
+  await addWords(phone, "Tiger\nLion");
+  await tile(phone, "Tiger").click();
+  await expect(screen.getByTestId("stage")).toHaveText("Tiger");
+  await phone.getByRole("button", { name: "Hide from screen" }).click();
+  await expect(screen.getByTestId("blank")).toHaveCSS("opacity", "1");
+
+  await addWords(phone, ANIMALS.join("\n"));
+  await tile(phone, "Fox").click();
+  await expect(phone.getByRole("dialog")).toContainText("Fox");
+  await phone.getByRole("button", { name: "Remove" }).click();
+  await expect(phone.getByRole("dialog")).toBeHidden();
+  await key(phone, "Z");
+  await expect(phone.getByTestId("show-best")).toHaveText("Open Zebra");
+  await phone.getByTestId("show-best").click();
+  await expect(phone.getByRole("dialog")).toContainText("Zebra");
+  await phone.keyboard.press("Escape");
+  await expect(phone.getByRole("dialog")).toBeHidden();
+  await expect(screen.getByTestId("stage")).toHaveText("Tiger");
+
+  await screen.reload();
+  await expect(screen.getByTestId("blank")).toHaveCSS("opacity", "1");
+  await phone.getByRole("button", { name: "Show again" }).click();
+  await expect(screen.getByTestId("blank")).toHaveCSS("opacity", "0");
+  await expect(screen.getByTestId("stage")).toHaveText("Tiger");
+
+  await phone.getByRole("button", { name: "Hide from screen" }).click();
+  await tile(phone, "Tiger").click();
+  await phone.getByRole("button", { name: "Remove" }).click();
+  await expect(phone.getByTestId("hidden-notice")).toContainText(
+    "Edit in private.",
+  );
+  await expect(screen.getByTestId("blank")).toHaveCSS("opacity", "1");
+  await expect(screen.getByTestId("room-code")).toBeHidden();
+  await tile(phone, "Lion").click();
+  await phone.getByRole("button", { name: "Show on screen" }).click();
+  await expect(screen.getByTestId("stage")).toHaveText("Lion");
+  await expect(screen.getByTestId("blank")).toHaveCSS("opacity", "0");
+});
+
 test("the screen survives a reload and the phone catches up", async ({
   browser,
 }) => {
@@ -106,6 +149,17 @@ test("the screen moves to another device and the laptop closes", async ({
   const later = await (await browser.newContext()).newPage();
   await later.goto(`/screen/${code}`);
   await expect(later.getByTestId("stage")).toHaveText("Lion");
+});
+
+test("a screen keeps its room from before the new name", async ({
+  browser,
+}) => {
+  const screen = await (await browser.newContext()).newPage();
+  await screen.addInitScript(() =>
+    localStorage.setItem("spielenium:display-room", "ABCDEF"),
+  );
+  await screen.goto("/screen");
+  await expect(screen.getByTestId("room-code")).toHaveText("ABCDEF");
 });
 
 test("the phone survives a reload and keeps its deck", async ({ browser }) => {

@@ -182,7 +182,8 @@ export class Engine {
   }
 
   step(direction: 1 | -1, order?: string[]): void {
-    if (this.defer(() => this.step(direction, order))) return;
+    if (this.defer(() => this.step(direction, order)) || this.room.blank)
+      return;
     order ??= this.itemIds();
     if (order.length === 0) return;
     const index = this.room.live ? order.indexOf(this.room.live) : -1;
@@ -192,7 +193,7 @@ export class Engine {
   }
 
   random(pool?: string[]): void {
-    if (this.defer(() => this.random(pool))) return;
+    if (this.defer(() => this.random(pool)) || this.room.blank) return;
     pool ??= this.itemIds();
     const fresh = pool.filter((id) => !this.room.played.includes(id));
     const candidates = (fresh.length > 0 ? fresh : pool).filter(
@@ -237,7 +238,6 @@ export class Engine {
       deckId,
       presented: this.nextClock(this.room.clock),
       live: null,
-      blank: false,
       paused: false,
     });
     this.persistDeck(stored.deck);
@@ -480,7 +480,7 @@ export class Engine {
     if (this.stopped || this.deleted.get(deckId) !== removed) return;
 
     if (this.room.deckId === deckId) {
-      this.updateRoom({ deckId: null, live: null, blank: false });
+      this.updateRoom({ deckId: null, live: null });
     }
 
     this.emit();
@@ -761,7 +761,6 @@ export class Engine {
       clock: this.nextClock(this.room.clock),
       deckId: null,
       live: null,
-      blank: false,
     };
   }
 

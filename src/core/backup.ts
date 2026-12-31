@@ -3,9 +3,10 @@ import { Zip, ZipPassThrough } from "fflate";
 import { createId, hashBlob } from "./ids";
 import type { BlobRef, Deck, Item } from "./types";
 
-export const BACKUP_MANIFEST = "spielenium-backup.json";
+export const BACKUP_MANIFEST = "tapshow-backup.json";
 export const MAX_BACKUP_BYTES = 1.9 * 1024 ** 3;
 
+const OLD_MANIFEST = "spielenium-backup.json";
 const VERSION = 1;
 const MAX_NAME_LENGTH = 80;
 const EXTENSION_BY_SUBTYPE: Record<string, string> = {
@@ -95,11 +96,14 @@ export function splitBackups<T extends BackupFile>(
 ): { backups: T[][]; rest: T[] } {
   const roots = files
     .filter(({ path }) => isManifest(path))
-    .map(({ path }) => path.slice(0, -BACKUP_MANIFEST.length));
+    .map(({ path }) => path.slice(0, path.lastIndexOf("/") + 1));
   const backups = roots.map((root) =>
     files
       .filter(({ path }) => path.startsWith(root))
-      .map((file) => ({ ...file, path: file.path.slice(root.length) })),
+      .map((file) => ({ ...file, path: file.path.slice(root.length) }))
+      .map((file) =>
+        file.path === OLD_MANIFEST ? { ...file, path: BACKUP_MANIFEST } : file,
+      ),
   );
   const rest = files.filter(
     ({ path }) => !roots.some((root) => path.startsWith(root)),
@@ -108,7 +112,7 @@ export function splitBackups<T extends BackupFile>(
 }
 
 export function isManifest(path: string): boolean {
-  return path.split("/").pop() === BACKUP_MANIFEST;
+  return [BACKUP_MANIFEST, OLD_MANIFEST].includes(path.split("/").pop()!);
 }
 
 export async function readBackup(

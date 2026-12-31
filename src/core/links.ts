@@ -11,7 +11,7 @@ import type {
 import { loadTurnServers } from "./ice";
 import type { Link, LinkHandlers, Message } from "./types";
 
-const APP_ID = "evgenius1424/spielenium-remote-v2";
+const APP_ID = "evgenius1424/tapshow";
 const MAX_RECEIVE_BYTES = 1024 ** 3;
 const PING_TIMEOUT_MS = 2_500;
 const REJOIN_COOLDOWN_MS = 6_000;

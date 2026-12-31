@@ -1,4 +1,4 @@
-const CACHE_KEY = "spielenium:ice";
+const CACHE_KEY = "tapshow:ice";
 const CACHE_MS = 12 * 60 * 60 * 1000;
 const TIMEOUT_MS = 2_500;
 

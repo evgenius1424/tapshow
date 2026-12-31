@@ -1,4 +1,4 @@
-const CACHE = "spielenium-v1";
+const CACHE = "tapshow-v1";
 const NAVIGATION_TIMEOUT_MS = 3000;
 
 self.addEventListener("install", (event) => {
@@ -11,7 +11,9 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    Promise.all([self.clients.claim(), caches.delete("spielenium-v1")]),
+  );
 });
 
 self.addEventListener("fetch", (event) => {

@@ -50,8 +50,8 @@ import { TypePad } from "./type-pad";
 import { neighbour, useSelection } from "./use-selection";
 import { useTyping } from "./use-typing";
 
-const SORT_KEY = "spielenium:sort";
-const PAD_KEY = "spielenium:type-pad";
+const SORT_KEY = "tapshow:sort";
+const PAD_KEY = "tapshow:type-pad";
 const PAD_MIN_ITEMS = 9;
 const UNDO_TOAST = "undo";
 
@@ -132,6 +132,8 @@ export function Remote({
     onExit?.();
   };
 
+  const pick = onExit || room.blank ? setOpenItemId : show;
+
   const type = (key: string) => {
     selection.clear();
     setQuery((current) => {
@@ -144,7 +146,12 @@ export function Remote({
     setQuery((current) => current.slice(0, -1));
   };
   const clear = () => setQuery("");
-  const showBest = () => best && show(best.id);
+  const showBest = () => {
+    if (!best) return;
+    if (!room.blank) return show(best.id);
+    clear();
+    setOpenItemId(best.id);
+  };
 
   const undo = () => {
     const removal = removals.current.pop();
@@ -180,8 +187,7 @@ export function Remote({
 
   const submit = () => {
     if (!selection.cursor) showBest();
-    else if (onExit) setOpenItemId(selection.cursor);
-    else show(selection.cursor);
+    else pick(selection.cursor);
   };
 
   const escape = () => {
@@ -219,13 +225,17 @@ export function Remote({
   const actions: Action[] = [
     { label: "Add content", icon: Plus, run: () => setIsAdding(true) },
     { label: "Paste picture or words", icon: ClipboardPaste, run: paste },
-    ...(items.length > 0
+    ...(items.length > 0 || room.blank
       ? [
           {
             label: room.blank ? "Show the screen again" : "Black screen",
             icon: room.blank ? Eye : EyeOff,
             run: () => engine.setBlank(!room.blank),
           },
+        ]
+      : []),
+    ...(items.length > 0 && !room.blank
+      ? [
           {
             label: "Show a random one",
             icon: Shuffle,
@@ -241,6 +251,10 @@ export function Remote({
             icon: SkipBack,
             run: () => engine.step(-1, order),
           },
+        ]
+      : []),
+    ...(items.length > 0
+      ? [
           {
             label: "Mark all as not shown",
             icon: RotateCcw,
@@ -416,7 +430,7 @@ export function Remote({
         <ItemGrid
           engine={engine}
           items={visible}
-          live={room.live}
+          live={room.blank ? null : room.live}
           delivered={display?.showing === room.live}
           played={played}
           hasRail={sort === "label" && !query && !hasPad}
@@ -424,12 +438,12 @@ export function Remote({
           selected={selection.ids}
           cursor={selection.cursor}
           onSelect={selection.select}
-          onShow={onExit ? setOpenItemId : show}
+          onShow={pick}
           onOpen={setOpenItemId}
         />
       )}
 
-      {items.length > 0 && (
+      {(items.length > 0 || room.blank) && (
         <LiveBar
           engine={engine}
           item={items.find((item) => item.id === room.live) ?? null}
@@ -480,7 +494,8 @@ export function Remote({
         placeholder="Search your deck or run a command"
         actions={actions}
         search={search}
-        onShow={show}
+        itemsHeading={room.blank ? "Open privately" : "Show on the screen"}
+        onPick={room.blank ? setOpenItemId : show}
       />
       <ItemSheet
         engine={engine}

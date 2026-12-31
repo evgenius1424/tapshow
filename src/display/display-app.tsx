@@ -63,13 +63,15 @@ export default function DisplayApp() {
     () => deck?.items.find((item) => item.id === room.live) ?? null,
     [deck, room.live],
   );
+  const hasStage = live !== null || room.blank;
   const url = remoteUrl(engine.code);
 
   const isOnlyScreen = !devices.some(({ role }) => role === "display");
-  const [lastLive, setLastLive] = useState(room.live);
-  if (room.live !== lastLive) {
-    setLastLive(room.live);
-    if (room.live && isOnlyScreen) setIsEditing(false);
+  const visible = room.blank ? null : room.live;
+  const [lastVisible, setLastVisible] = useState(visible);
+  if (visible !== lastVisible) {
+    setLastVisible(visible);
+    if (visible && isOnlyScreen) setIsEditing(false);
   }
 
   useWakeLock();
@@ -154,7 +156,7 @@ export default function DisplayApp() {
           blank={room.blank}
           paused={room.paused}
         />
-        {ready && !live && !room.blank && (
+        {ready && !hasStage && (
           <Pairing
             url={url}
             code={engine.code}
@@ -166,12 +168,17 @@ export default function DisplayApp() {
             onOpenRoom={() => setIsOpeningRoom(true)}
           />
         )}
-        {live && isActive && (
+        {hasStage && isActive && (
           <Overlay url={url} code={engine.code} linked={linked} />
         )}
         {isActive && (
           <div className="absolute right-6 bottom-6 flex gap-2 text-sm">
-            {live && (
+            {room.blank && (
+              <ChromeButton onClick={() => engine.setBlank(false)}>
+                Show again
+              </ChromeButton>
+            )}
+            {hasStage && (
               <>
                 <ChromeButton onClick={() => setIsAdding(true)}>
                   Add content
