@@ -151,6 +151,17 @@ test("the screen moves to another device and the laptop closes", async ({
   await expect(later.getByTestId("stage")).toHaveText("Lion");
 });
 
+test("a screen keeps its room from before the new name", async ({
+  browser,
+}) => {
+  const screen = await (await browser.newContext()).newPage();
+  await screen.addInitScript(() =>
+    localStorage.setItem("spielenium:display-room", "ABCDEF"),
+  );
+  await screen.goto("/screen");
+  await expect(screen.getByTestId("room-code")).toHaveText("ABCDEF");
+});
+
 test("the phone survives a reload and keeps its deck", async ({ browser }) => {
   const { screen, phone } = await pair(browser);
   await addWords(phone, "Elephant\nOctopus");

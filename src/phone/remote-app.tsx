@@ -50,8 +50,8 @@ import { TypePad } from "./type-pad";
 import { neighbour, useSelection } from "./use-selection";
 import { useTyping } from "./use-typing";
 
-const SORT_KEY = "spielenium:sort";
-const PAD_KEY = "spielenium:type-pad";
+const SORT_KEY = "tapshow:sort";
+const PAD_KEY = "tapshow:type-pad";
 const PAD_MIN_ITEMS = 9;
 const UNDO_TOAST = "undo";
 

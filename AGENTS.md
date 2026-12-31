@@ -29,7 +29,7 @@ If Chromium is missing, run `pnpm exec playwright install chromium`.
 - User content never goes to a server.
 - The big screen never shows item names, except in its own deck editor. Its command menu lists commands only.
 - Finding an item on the phone takes one or two letters. Don't add steps.
-- Storage keys start with `spielenium` and `APP_ID` in `src/core/links.ts` names the old project on purpose. Renaming them loses saved decks and splits rooms.
+- The databases in `src/core/store.ts` keep the app's old name on purpose. Renaming them loses saved decks. Changing `APP_ID` in `src/core/links.ts` splits rooms until every device reloads.
 - A change to the messages or merging in `src/core` needs a test and a look at the matching model in `spec`.
 
 ## Style

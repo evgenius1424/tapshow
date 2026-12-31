@@ -4,9 +4,13 @@ import { createLinks } from "./links";
 import { createBrowserStore } from "./store";
 import type { Role } from "./types";
 
-const DEVICE_KEY = "spielenium:device";
-const DISPLAY_ROOM_KEY = "spielenium:display-room";
-const REMOTE_ROOM_KEY = "spielenium:remote-room";
+const DEVICE_KEY = "tapshow:device";
+const DISPLAY_ROOM_KEY = "tapshow:display-room";
+const REMOTE_ROOM_KEY = "tapshow:remote-room";
+
+const OLD_PREFIX = "spielenium:";
+
+keepOldSettings();
 
 export function openSession(role: Role, code: string): Engine {
   if (role === "remote") write(REMOTE_ROOM_KEY, code);
@@ -52,6 +56,19 @@ export function remoteUrl(code: string): string {
 
 export function screenUrl(code: string): string {
   return `${location.origin}/screen/${code}`;
+}
+
+function keepOldSettings(): void {
+  for (const name of [
+    "device",
+    "display-room",
+    "remote-room",
+    "sort",
+    "type-pad",
+  ]) {
+    const old = read(OLD_PREFIX + name);
+    if (old && !read(`tapshow:${name}`)) write(`tapshow:${name}`, old);
+  }
 }
 
 function readOrCreate(key: string, create: () => string): string {

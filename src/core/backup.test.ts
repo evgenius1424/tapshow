@@ -1,4 +1,4 @@
-import { unzipSync } from "fflate";
+import { unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 
 import { BACKUP_MANIFEST, createBackup, readBackup, safeName } from "./backup";
@@ -71,6 +71,21 @@ describe("backups", () => {
     expect(restored[0]!.items.map(withoutId)).toEqual(
       deck.items.map(withoutId),
     );
+  });
+
+  it("restores a backup made under the app's old name", async () => {
+    const { deck, blobs } = await sampleDeck();
+    const { blob } = await createBackup([deck], async (hash) =>
+      blobs.get(hash),
+    );
+    const { [BACKUP_MANIFEST]: manifest, ...files } = unzipSync(
+      new Uint8Array(await blob.arrayBuffer()),
+    );
+    const old = zipSync({ ...files, "spielenium-backup.json": manifest! });
+    const { result } = await restore([
+      new File([old as Uint8Array<ArrayBuffer>], "backup.zip"),
+    ]);
+    expect(result).toMatchObject({ added: 0, restored: 5, failed: 0 });
   });
 
   it("counts files the device doesn't hold", async () => {
