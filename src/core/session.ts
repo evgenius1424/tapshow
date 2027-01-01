@@ -91,6 +91,8 @@ export function openSession(role: Role, code: string): Session {
   document.addEventListener("visibilitychange", probe);
   window.addEventListener("pageshow", (event) => event.persisted && probe());
   window.addEventListener("online", probe);
+  window.addEventListener("focus", probe);
+  document.addEventListener("resume", probe);
 
   return {
     engine,

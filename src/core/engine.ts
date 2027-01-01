@@ -22,6 +22,7 @@ export const DISPLAY_DECK_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 export const MAX_PARALLEL_BLOBS = 4;
 export const BLOB_STALL_MS = 8_000;
 export const TICK_MS = 2_000;
+export const SLEEP_GAP_MS = 8_000;
 export const MAX_REMOTE_MEDIA_BYTES = 50 * 1024 * 1024;
 
 const WARM_LIMIT_MS = 200;
@@ -113,6 +114,7 @@ export class Engine {
   private sequence = 0;
   private lastStatus = "";
   private lastProbe = Date.now();
+  private lastTick = Date.now();
   private watchdogMs = WATCHDOG_MIN_MS;
 
   constructor(options: EngineOptions) {
@@ -158,6 +160,7 @@ export class Engine {
         },
       });
     });
+    this.lastTick = Date.now();
     if (!this.stopped) this.ticker = setInterval(() => this.tick(), TICK_MS);
   }
 
@@ -1024,7 +1027,10 @@ export class Engine {
         status: this.buildStatus(),
       });
     }
-    if (now - this.lastProbe > this.watchdogMs) {
+    const hasSlept = now - this.lastTick > SLEEP_GAP_MS;
+    this.lastTick = now;
+    if (hasSlept) this.watchdogMs = WATCHDOG_MIN_MS;
+    if (hasSlept || now - this.lastProbe > this.watchdogMs) {
       this.lastProbe = now;
       this.watchdogMs = Math.min(this.watchdogMs * 2, WATCHDOG_MAX_MS);
       this.probe();
