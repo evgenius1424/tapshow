@@ -16,6 +16,17 @@ export function canonicalDeck(deck: Deck): Deck {
   };
 }
 
+export function deckHashes(deck: Deck): string[] {
+  return [
+    ...new Set(
+      deck.items.flatMap((item) => [
+        ...(item.media ? [item.media.hash] : []),
+        ...(item.thumb ? [item.thumb.hash] : []),
+      ]),
+    ),
+  ];
+}
+
 export function mergeDecks(a: Deck, b: Deck): Deck {
   const newer = winner(
     a,

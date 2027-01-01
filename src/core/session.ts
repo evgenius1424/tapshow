@@ -11,7 +11,7 @@ import {
   updateRoom,
 } from "./rooms";
 import { read, write } from "./storage";
-import { createBrowserStore } from "./store";
+import { createBrowserStore, deleteUnusedFiles } from "./store";
 import type { Role } from "./types";
 
 export type Session = {
@@ -23,6 +23,7 @@ export type Session = {
 const SCREEN_CACHE_BYTES = 512 * 1024 * 1024;
 const END_WAIT_MS = 2_000;
 const RELAY_END_WAIT_MS = 300;
+const CLEAR_WAIT_MS = 1_000;
 const DEVICE_KEY = "tapshow:device";
 const DISPLAY_ROOM_KEY = "tapshow:display-room";
 const REMOTE_ROOM_KEY = "tapshow:remote-room";
@@ -41,6 +42,7 @@ export function openSession(role: Role, code: string): Session {
     if (clear) await engine.forgetBorrowedDecks().catch(() => undefined);
     engine.stop();
     gate.stop();
+    if (clear) await deleteUnusedFiles(CLEAR_WAIT_MS).catch(() => undefined);
     location.replace(role === "display" ? "/screen" : "/remote?ended");
   };
   const finish = async (
