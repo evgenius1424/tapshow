@@ -33,6 +33,8 @@ In @trystero-p2p/core 0.27.0, dist/peer.mjs calls createDataChannel("data") with
 
 Loss abstracts send rejection, teardown and a receiver that has not registered the peer. The two independent rooms, retries and snapshots can duplicate and reorder application updates. The randomized harness deliberately allows even more reordering. Three engines run on a path or mesh with a partition, restart, duplicated and stale messages, one file, bad data, virtual time and a reliable drain. Control messages cross a JSON boundary on each delivery. The harness compares copied file contents, shuffles commands including backup restore and checks that a final heartbeat produces no replies or notifications. Separate schedules exercise SHA-256, eight files, source loss, sleeping peers and storage write prefixes. CI runs 64 seeds in the normal test task.
 
+The gate in `src/core/gate.ts` sits between the transport and the engine. The models start once both peers are admitted. `src/core/gate.test.ts` covers admission, refusal, lost answers and ending a room.
+
 ## Limits
 
 These are separate bounded models. No proof connects the TypeScript or browser to the TLA+ actions. Mutants represent failure classes and do not encode all historical code. We did not exhaust every await, crash during migration, quota failure, stale-deck age, arbitrary concurrent reset/delete, unbounded retry, or combined topology and file schedule. The screen model checks local readiness, not pixels, autoplay policy, cross-fades or instant knowledge on another device. No progress guarantee covers a disconnected graph, permanently bad source, or a route requiring a phone to cache an original over its 50 MB limit.

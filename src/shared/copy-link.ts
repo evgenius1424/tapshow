@@ -1,14 +1,9 @@
 import { toast } from "sonner";
 
-export const SCREEN_COPIED = "Link copied. Whatever opens it becomes a screen.";
-
-export async function copyLink(
-  url: string,
-  message = "Link copied. Whoever opens it gets the remote.",
-): Promise<void> {
+export async function copyLink(url: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(url);
-    toast.success(message);
+    toast.success("Link copied. New devices need your OK.");
   } catch {
     toast(url, { duration: 15_000, className: "interactive" });
   }

@@ -27,7 +27,7 @@ export function ItemSheet({
   item: Item | null;
   description: string;
   isPlayed: boolean;
-  onShow: (id: string) => void;
+  onShow?: (id: string) => void;
   onStep: (direction: 1 | -1) => void;
   onRemove: (id: string) => void;
   onClose: () => void;
@@ -70,7 +70,7 @@ function Body({
   engine: Engine;
   item: Item;
   isPlayed: boolean;
-  onShow: (id: string) => void;
+  onShow?: (id: string) => void;
   onStep: (direction: 1 | -1) => void;
   onRemove: (id: string) => void;
   onClose: () => void;
@@ -95,7 +95,7 @@ function Body({
       ArrowRight: () => onStep(1),
       Delete: () => onRemove(item.id),
       Backspace: () => onRemove(item.id),
-      Enter: act(() => onShow(item.id)),
+      Enter: onShow && act(() => onShow(item.id)),
       F2: () => name.current?.select(),
     }[event.key];
     if (!action) return;
@@ -134,12 +134,14 @@ function Body({
           )}
         </div>
       )}
-      <Button
-        className="h-14 w-full rounded-2xl text-lg"
-        onClick={act(() => onShow(item.id))}
-      >
-        Show on screen
-      </Button>
+      {onShow && (
+        <Button
+          className="h-14 w-full rounded-2xl text-lg"
+          onClick={act(() => onShow(item.id))}
+        >
+          Show on screen
+        </Button>
+      )}
       <label className="mt-3 flex h-14 items-center gap-3 rounded-2xl border bg-card px-4 focus-within:border-white/40">
         <Pencil className="size-5 shrink-0 text-muted-foreground" />
         <input

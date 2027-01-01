@@ -8,9 +8,9 @@ import {
   Layers,
   Link,
   MonitorPlay,
-  MonitorUp,
   Pencil,
   Plus,
+  Power,
   RotateCcw,
   Search,
   Shuffle,
@@ -24,18 +24,27 @@ import { toast } from "sonner";
 import { Button } from "@/ui/button";
 import { Toaster } from "@/ui/sonner";
 
-import type { Engine, Removal } from "../core/engine";
+import type { Engine, Removal, Snapshot } from "../core/engine";
 import { readDrop } from "../core/drop";
-import { openSession, remoteUrl, screenUrl } from "../core/session";
+import {
+  becomeScreen,
+  openLocalDecks,
+  openSession,
+  remoteUrl,
+  type Session,
+} from "../core/session";
 import { isDesktop, isTouch } from "../lib/device";
-import { useSnapshot } from "../lib/use-engine";
+import { useGate, useSnapshot } from "../lib/use-engine";
 import { useWakeLock } from "../lib/use-wake-lock";
 import { AddSheet } from "../shared/add-sheet";
 import { pickBackup, saveBackup } from "../shared/backup";
 import { type Action, CommandMenu, MenuKeys } from "../shared/command-menu";
-import { copyLink, SCREEN_COPIED } from "../shared/copy-link";
+import { copyLink } from "../shared/copy-link";
+import { EndSheet } from "../shared/end-sheet";
+import { JoinRequests } from "../shared/join-requests";
 import { usePaste } from "../shared/use-paste";
 import { useAddContent } from "../shared/use-add-content";
+import { Waiting } from "../shared/waiting";
 import { ConnectionButton } from "./connection-button";
 import { DeckMenu } from "./deck-menu";
 import { combineDisplays } from "./displays";
@@ -58,18 +67,39 @@ const UNDO_MS = 5_000;
 const TOAST_MS = 2_500;
 const TOAST_TOP = "calc(max(0.75rem, env(safe-area-inset-top)) + 6.75rem)";
 
-let session: Engine | null = null;
+let session: Session | null = null;
+let localDecks: Engine | null = null;
 
 export default function RemoteApp({ code }: { code: string }) {
   session ??= openSession("remote", code);
-  return <Remote engine={session} />;
+  const { isIn } = useGate(session.gate);
+  return isIn ? (
+    <Remote engine={session.engine} session={session} />
+  ) : (
+    <Waiting gate={session.gate} exitUrl="/screen" />
+  );
+}
+
+export function LocalDecks() {
+  localDecks ??= openLocalDecks();
+  return (
+    <Remote
+      engine={localDecks}
+      isLocal
+      onExit={() => location.assign("/remote")}
+    />
+  );
 }
 
 export function Remote({
   engine,
+  session,
+  isLocal = false,
   onExit,
 }: {
   engine: Engine;
+  session?: Session;
+  isLocal?: boolean;
   onExit?: () => void;
 }) {
   const { deck, decks, room, devices, self, ready } = useSnapshot(engine);
@@ -82,6 +112,7 @@ export function Remote({
   );
   const [isAdding, setIsAdding] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isEnding, setIsEnding] = useState(false);
   const [deckTask, setDeckTask] = useState<DeckTask | null>(null);
   const [openItemId, setOpenItemId] = useState<string | null>(null);
   const [wantsPad, setWantsPad] = useState(
@@ -93,6 +124,7 @@ export function Remote({
     setOpenItemId(null);
   });
 
+  const isPrivate = isLocal || room.blank;
   const items = useMemo(() => deck?.items ?? [], [deck]);
   const played = useMemo(() => new Set(room.played), [room.played]);
   const groups = useMemo(() => groupsOf(items), [items]);
@@ -135,7 +167,7 @@ export function Remote({
     onExit?.();
   };
 
-  const pick = onExit || room.blank ? setOpenItemId : show;
+  const pick = onExit || isPrivate ? setOpenItemId : show;
 
   const step = (direction: 1 | -1) =>
     order.at((order.indexOf(room.live ?? "") + direction) % order.length);
@@ -167,7 +199,7 @@ export function Remote({
   const clear = () => setQuery("");
   const showBest = () => {
     if (!best) return;
-    if (!room.blank) return show(best.id);
+    if (!isPrivate) return show(best.id);
     clear();
     setOpenItemId(best.id);
   };
@@ -245,7 +277,7 @@ export function Remote({
   const actions: Action[] = [
     { label: "Add content", icon: Plus, run: () => setIsAdding(true) },
     { label: "Paste picture or words", icon: ClipboardPaste, run: paste },
-    ...(items.length > 0 || room.blank
+    ...(!isLocal && (items.length > 0 || room.blank)
       ? [
           {
             label: room.blank ? "Show the screen again" : "Black screen",
@@ -254,7 +286,7 @@ export function Remote({
           },
         ]
       : []),
-    ...(items.length > 0 && !room.blank
+    ...(items.length > 0 && !isPrivate
       ? [
           {
             label: "Show a random one",
@@ -318,23 +350,28 @@ export function Remote({
       icon: ArchiveRestore,
       run: () => pickBackup(addFiles),
     },
-    {
-      label: "Copy link",
-      icon: Link,
-      run: () => void copyLink(remoteUrl(engine.code)),
-    },
-    {
-      label: "Copy link for another screen",
-      icon: MonitorUp,
-      run: () => void copyLink(screenUrl(engine.code), SCREEN_COPIED),
-    },
-    onExit
-      ? { label: "Back to the screen", icon: MonitorPlay, run: onExit }
-      : {
-          label: "Use this device as the screen",
-          icon: MonitorPlay,
-          run: () => location.assign(screenUrl(engine.code)),
-        },
+    ...(isLocal
+      ? []
+      : [
+          {
+            label: "Copy link",
+            icon: Link,
+            run: () => void copyLink(remoteUrl(engine.code)),
+          },
+        ]),
+    ...(session
+      ? [
+          {
+            label: "Use as the screen instead",
+            icon: MonitorPlay,
+            run: () => becomeScreen(engine.code),
+          },
+          { label: "End room", icon: Power, run: () => setIsEnding(true) },
+        ]
+      : []),
+    ...(onExit && !isLocal
+      ? [{ label: "Back to the screen", icon: MonitorPlay, run: onExit }]
+      : []),
   ];
 
   if (!ready) return null;
@@ -369,6 +406,7 @@ export function Remote({
               engine={engine}
               display={display}
               devices={devices}
+              onEnd={() => setIsEnding(true)}
             />
           )}
           <IconButton label="Add" onClick={() => setIsAdding(true)}>
@@ -445,7 +483,11 @@ export function Remote({
       )}
 
       {items.length === 0 ? (
-        <EmptyDeck onAdd={() => setIsAdding(true)} />
+        <EmptyDeck
+          decks={deck ? [] : decks}
+          onPick={(id) => engine.present(id)}
+          onAdd={() => setIsAdding(true)}
+        />
       ) : (
         <ItemGrid
           engine={engine}
@@ -472,6 +514,7 @@ export function Remote({
           display={display}
           order={order}
           isEditor={onExit !== undefined}
+          isLocal={isLocal}
           best={best}
           onShowBest={showBest}
         >
@@ -515,22 +558,36 @@ export function Remote({
         placeholder="Search your deck or run a command"
         actions={actions}
         search={search}
-        itemsHeading={room.blank ? "Open privately" : "Show on the screen"}
-        onPick={room.blank ? setOpenItemId : show}
+        itemsHeading={isPrivate ? "Open privately" : "Show on the screen"}
+        onPick={isPrivate ? setOpenItemId : show}
       />
       <ItemSheet
         engine={engine}
         item={openItem}
         description={
-          onExit ? "Changes reach every device." : "Only you can see this."
+          isLocal
+            ? "Saved on this device."
+            : onExit
+              ? "Changes reach every device."
+              : "Only you can see this."
         }
         isPlayed={openItem !== null && played.has(openItem.id)}
-        onShow={show}
+        onShow={isLocal ? undefined : show}
         onStep={stepOpen}
         onRemove={removeOpen}
         onClose={() => setOpenItemId(null)}
       />
-      {!onExit && (
+      {session && (
+        <>
+          <EndSheet
+            session={session}
+            open={isEnding}
+            onOpenChange={setIsEnding}
+          />
+          <JoinRequests gate={session.gate} />
+        </>
+      )}
+      {(!onExit || isLocal) && (
         <Toaster
           theme="dark"
           position="top-center"
@@ -658,17 +715,50 @@ function SearchField({
   );
 }
 
-function EmptyDeck({ onAdd }: { onAdd: () => void }) {
+function EmptyDeck({
+  decks,
+  onPick,
+  onAdd,
+}: {
+  decks: Snapshot["decks"];
+  onPick: (id: string) => void;
+  onAdd: () => void;
+}) {
+  const hasDecks = decks.length > 0;
   return (
-    <section className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-end px-6 lg:justify-center pb-[max(2rem,env(safe-area-inset-bottom))]">
+    <section className="mx-auto flex min-h-0 w-full max-w-lg flex-1 flex-col justify-end px-6 lg:justify-center pb-[max(2rem,env(safe-area-inset-bottom))]">
       <h1 className="text-3xl leading-tight font-semibold tracking-tight text-balance">
-        What goes on the screen?
+        {hasDecks ? "Choose a deck" : "What goes on the screen?"}
       </h1>
       <p className="mt-3 text-lg leading-snug text-muted-foreground">
-        Add photos, videos, a ZIP of folders or a list of words. They stay on
-        your devices.
+        {hasDecks
+          ? "Only the deck you choose is sent to the other devices."
+          : "Add photos, videos, a ZIP of folders or a list of words. They stay on your devices."}
       </p>
-      <Button onClick={onAdd} className="mt-6 h-14 w-full rounded-2xl text-lg">
+      {hasDecks && (
+        <ul className="mt-6 grid gap-2 overflow-y-auto">
+          {decks.map(({ id, name, count }) => (
+            <li key={id}>
+              <button
+                type="button"
+                data-testid="deck-choice"
+                onClick={() => onPick(id)}
+                className="press flex h-14 w-full items-center gap-3 rounded-2xl bg-secondary px-4 text-left text-lg font-medium"
+              >
+                <span className="truncate">{name}</span>
+                <span className="ml-auto text-muted-foreground tabular-nums">
+                  {count}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Button
+        variant={hasDecks ? "secondary" : "default"}
+        onClick={onAdd}
+        className="mt-6 h-14 w-full shrink-0 rounded-2xl text-lg"
+      >
         <Plus className="size-5" />
         Add content
       </Button>

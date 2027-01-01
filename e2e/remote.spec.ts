@@ -73,7 +73,7 @@ test("the deck is edited in private while the screen is black", async ({
     "Edit in private.",
   );
   await expect(screen.getByTestId("blank")).toHaveCSS("opacity", "1");
-  await expect(screen.getByTestId("room-code")).toBeHidden();
+  await expect(screen.getByTestId("pairing")).toBeHidden();
   await tile(phone, "Lion").click();
   await phone.getByRole("button", { name: "Show on screen" }).click();
   await expect(screen.getByTestId("stage")).toHaveText("Lion");
@@ -100,34 +100,99 @@ test("the screen survives a reload and the phone catches up", async ({
   await expect(screen.getByTestId("stage")).toHaveText("Lisbon");
 });
 
-test("the screen's address opens the remote for everyone else", async ({
+test("a link always opens the remote and later devices need an OK", async ({
   browser,
 }) => {
-  const { screen, phone } = await pair(browser);
-  const address = new URL(screen.url()).pathname;
-  expect(address).toMatch(/^\/[A-Z2-9]{6}$/);
+  const { screen, phone, link } = await pair(browser);
+  await addWords(phone, "Tiger");
+  expect(new URL(screen.url()).pathname).toBe("/screen");
 
   const friend = await (await browser.newContext()).newPage();
-  await friend.goto(address);
-  await expect(friend.getByTestId("connection")).toHaveText("Connected");
+  await friend.goto(link);
+  const number = await friend.getByTestId("join-number").innerText();
+  await expect(friend.locator("body")).not.toContainText("Tiger");
+  await expect(phone.getByRole("alertdialog")).toContainText(number);
+  await expect(screen.getByRole("alertdialog")).toBeHidden();
+  await phone.getByRole("button", { name: "Don't allow" }).click();
+  await expect(friend.locator("h1")).toContainText("didn't let this device in");
+
+  await friend.reload();
+  await phone.getByRole("button", { name: "Allow", exact: true }).click();
+  await expect(tile(friend, "Tiger")).toBeVisible();
   await addWords(friend, "Elephant");
   await expect(tile(phone, "Elephant")).toBeVisible();
 
-  await screen.reload();
-  await expect(screen.getByTestId("room-code")).toHaveText(address.slice(1));
-  await screen.mouse.move(200, 200);
-  await screen.mouse.move(300, 300);
-  await screen.getByRole("button", { name: "New room" }).click();
-  await expect(screen.getByTestId("room-code")).not.toHaveText(
-    address.slice(1),
-  );
+  await friend.reload();
+  await expect(tile(friend, "Tiger")).toBeVisible();
+  await expect(phone.getByRole("alertdialog")).toBeHidden();
 });
 
-test("the screen moves to another device and the laptop closes", async ({
+test("ending a room cuts everyone off and clears a borrowed screen", async ({
   browser,
 }) => {
-  const { screen: laptop, phone } = await pair(browser);
-  const code = await laptop.getByTestId("room-code").innerText();
+  const { screen, phone, link } = await pair(browser);
+  await addWords(phone, "Tiger");
+  await expect(screen.getByRole("button", { name: "Edit deck" })).toBeVisible();
+
+  await phone.getByTestId("connection").click();
+  await phone.getByRole("button", { name: "End room" }).click();
+  await phone
+    .getByRole("button", { name: "End and clear other devices" })
+    .click();
+  await expect(phone.locator("h1")).toHaveText("That room has ended");
+  await expect(screen.locator("[data-link]")).not.toHaveAttribute(
+    "data-link",
+    link,
+  );
+  await expect(
+    screen.getByRole("button", { name: "Choose a deck" }),
+  ).toBeHidden();
+
+  await phone.goto(link);
+  await expect(phone.locator("h1")).toHaveText("That room has ended");
+  await phone.goto("/decks");
+  await phone.getByTestId("deck-choice").click();
+  await expect(tile(phone, "Tiger")).toBeVisible();
+
+  await phone.goto(await linkOf(screen));
+  await expect(phone.getByTestId("connection")).toHaveText("Connected");
+  await expect(phone.locator("h1")).toHaveText("Choose a deck");
+  await expect(
+    screen.getByRole("button", { name: "Add content" }),
+  ).toBeVisible();
+  await phone.getByTestId("deck-choice").click();
+  await tile(phone, "Tiger").click();
+  await expect(screen.getByTestId("stage")).toHaveText("Tiger");
+});
+
+test("a room is over 12 hours after its last use", async ({ browser }) => {
+  const { screen, phone, link } = await pair(browser);
+  await addWords(phone, "Tiger");
+  for (const page of [screen, phone]) {
+    await page.evaluate(() => {
+      const name = Object.keys(localStorage).find((key) =>
+        key.startsWith("tapshow:room:"),
+      )!;
+      const room = JSON.parse(localStorage.getItem(name)!);
+      room.usedAt -= 12 * 60 * 60 * 1000;
+      localStorage.setItem(name, JSON.stringify(room));
+    });
+  }
+  await expect(phone.locator("h1")).toHaveText("That room has ended");
+  await expect(screen.locator("[data-link]")).not.toHaveAttribute(
+    "data-link",
+    link,
+  );
+  await phone.goto("/remote");
+  await expect(phone.locator("h1")).toHaveText("This device is the remote");
+  await phone.goto(link);
+  await expect(phone.locator("h1")).toHaveText("Connecting to the room");
+});
+
+test("the show moves to another screen and the laptop closes", async ({
+  browser,
+}) => {
+  const { screen: laptop, phone, link } = await pair(browser);
   await laptop.getByRole("button", { name: "Add content" }).click();
   await laptop.getByRole("textbox", { name: "Words" }).fill("Tiger\nLion");
   await laptop.getByRole("button", { name: "Add words" }).click();
@@ -135,9 +200,10 @@ test("the screen moves to another device and the laptop closes", async ({
   await expect(laptop.getByTestId("stage")).toHaveText("Tiger");
 
   const tv = await (await browser.newContext()).newPage();
-  await tv.goto("/screen");
-  await tv.getByRole("button", { name: /Continue a room/ }).click();
-  await tv.getByRole("textbox", { name: "Screen code" }).fill(code);
+  await tv.goto(link);
+  await phone.getByRole("button", { name: "Allow", exact: true }).click();
+  await tv.getByTestId("connection").click();
+  await tv.getByRole("button", { name: "Use as the screen instead" }).click();
   await expect(tv.getByTestId("stage")).toHaveText("Tiger");
   await expect(phone.getByTestId("connection")).toHaveText("2 screens");
 
@@ -146,22 +212,16 @@ test("the screen moves to another device and the laptop closes", async ({
   await tile(phone, "Lion").click();
   await expect(tv.getByTestId("stage")).toHaveText("Lion");
   await expect(phone.getByTestId("delivery")).toHaveText("On screen");
-
-  await tv.context().close();
-  const later = await (await browser.newContext()).newPage();
-  await later.goto(`/screen/${code}`);
-  await expect(later.getByTestId("stage")).toHaveText("Lion");
 });
 
-test("a screen keeps its room from before the new name", async ({
+test("a link from before private rooms says the room has ended", async ({
   browser,
 }) => {
-  const screen = await (await browser.newContext()).newPage();
-  await screen.addInitScript(() =>
-    localStorage.setItem("spielenium:display-room", "ABCDEF"),
-  );
-  await screen.goto("/screen");
-  await expect(screen.getByTestId("room-code")).toHaveText("ABCDEF");
+  const page = await (await browser.newContext()).newPage();
+  for (const address of ["/ABCDEF", "/r/ABCDEF"]) {
+    await page.goto(address);
+    await expect(page.locator("h1")).toHaveText("That room has ended");
+  }
 });
 
 test("the phone survives a reload and keeps its deck", async ({ browser }) => {
@@ -215,7 +275,8 @@ test("a host finds names by typing and keeps going", async ({ browser }) => {
   await expect(phone.getByTestId("query")).toBeHidden();
 
   const laptop = await (await browser.newContext()).newPage();
-  await laptop.goto(new URL(phone.url()).pathname);
+  await laptop.goto(phone.url());
+  await phone.getByRole("button", { name: "Allow", exact: true }).click();
   await expect(laptop.locator("[data-item]")).toHaveCount(ANIMALS.length);
   await laptop.keyboard.type("ze");
   await laptop.keyboard.press("Enter");
@@ -331,7 +392,8 @@ test("the command menu runs the show from a computer", async ({ browser }) => {
   const { screen, phone } = await pair(browser);
   await addWords(phone, ANIMALS.join("\n"));
   const laptop = await (await browser.newContext()).newPage();
-  await laptop.goto(new URL(phone.url()).pathname);
+  await laptop.goto(phone.url());
+  await phone.getByRole("button", { name: "Allow", exact: true }).click();
   await expect(laptop.locator("[data-item]")).toHaveCount(ANIMALS.length);
 
   await laptop.keyboard.press("ControlOrMeta+k");
@@ -393,7 +455,7 @@ test("content added on the screen reaches the phone and back", async ({
   await expect(screen.locator("body")).not.toContainText("secret");
 
   const editor = await screen.context().newPage();
-  await editor.goto(new URL(phone.url()).pathname);
+  await editor.goto(phone.url());
   await expect(editor.locator("[data-item]")).toHaveCount(3);
   await addWords(editor, "Parrot");
   await expect(tile(phone, "Parrot")).toBeVisible();
@@ -519,11 +581,11 @@ test("the app opens without a network after the first visit", async ({
     while (!navigator.serviceWorker.controller)
       await new Promise((resolve) => setTimeout(resolve, 20));
   });
-  const code = await page.getByTestId("room-code").innerText();
+  const link = await linkOf(page);
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByTestId("room-code")).toHaveText(code);
-  await page.goto("/r/ABCDEF");
+  await expect(page.locator("[data-link]")).toHaveAttribute("data-link", link);
+  await page.goto(link);
   await expect(page.getByTestId("connection")).toBeVisible();
 });
 
@@ -552,12 +614,16 @@ async function pair(browser: Browser) {
   const phoneContext = await browser.newContext(PHONE);
   const screen = await screenContext.newPage();
   await screen.goto("/screen");
-  const code = await screen.getByTestId("room-code").innerText();
+  const link = await linkOf(screen);
   const phone = await phoneContext.newPage();
-  await phone.goto("/remote");
-  await phone.getByRole("textbox", { name: "Screen code" }).fill(code);
+  await phone.goto(link);
   await expect(phone.getByTestId("connection")).toHaveText("Connected");
-  return { screen, phone };
+  return { screen, phone, link };
+}
+
+async function linkOf(screen: Page): Promise<string> {
+  const link = await screen.locator("[data-link]").getAttribute("data-link");
+  return link!;
 }
 
 async function addPictures(source: Page, phone: Page): Promise<void> {

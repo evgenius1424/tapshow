@@ -43,6 +43,7 @@ export type Snapshot = {
   have: number;
   total: number;
   stored: number;
+  borrowed: number;
 };
 
 export type Removal = {
@@ -58,6 +59,9 @@ export type EngineOptions = {
   deviceId?: string;
   writer?: string;
   verify?: (hash: string, blob: Blob) => Promise<boolean>;
+  received?: string[];
+  onReceive?: (deckIds: string[]) => void;
+  onUse?: () => void;
 };
 
 type LinkedPeer = {
@@ -90,6 +94,10 @@ export class Engine {
   private readonly cancelled = new Set<() => void>();
   private readonly writer: string;
 
+  private readonly received: Set<string>;
+  private readonly onReceive: (deckIds: string[]) => void;
+  private readonly onUse: () => void;
+
   private readonly pending = new Set<string>();
   private readonly queued: (() => void)[] = [];
   private ready = false;
@@ -100,7 +108,7 @@ export class Engine {
     needsTap: false,
     failed: null,
   };
-  private snapshot: Snapshot = this.buildSnapshot();
+  private snapshot: Snapshot;
   private ticker?: ReturnType<typeof setInterval>;
   private sequence = 0;
   private lastStatus = "";
@@ -116,6 +124,10 @@ export class Engine {
     this.writer = options.writer ?? crypto.randomUUID();
     this.verify =
       options.verify ?? (async (hash, blob) => (await hashBlob(blob)) === hash);
+    this.received = new Set(options.received);
+    this.onReceive = options.onReceive ?? (() => undefined);
+    this.onUse = options.onUse ?? (() => undefined);
+    this.snapshot = this.buildSnapshot();
   }
 
   async start(): Promise<void> {
@@ -286,7 +298,10 @@ export class Engine {
         items: [],
         clock: { n: 0, by: "" },
       });
-    return this.room.deckId ?? this.createDeck("My deck", this.firstDeckId());
+    return (
+      this.room.deckId ??
+      this.createDeck(this.freeName("My deck"), this.firstDeckId())
+    );
   }
 
   captureImport() {
@@ -506,6 +521,14 @@ export class Engine {
     this.emit();
   }
 
+  async forgetBorrowedDecks(): Promise<void> {
+    for (const { id } of this.borrowedDecks()) {
+      this.decks.delete(id);
+      await this.store.forgetDeck(id);
+    }
+    await this.collectGarbage();
+  }
+
   report(
     patch: Partial<Pick<Status, "showing" | "needsTap" | "failed">>,
   ): void {
@@ -559,7 +582,9 @@ export class Engine {
   }
 
   private firstDeckId(): string {
-    return this.room.clock.n === 0 ? `first-${this.code}` : createId();
+    return this.room.clock.n === 0
+      ? `first-${digest({ code: this.code }).slice(0, 13)}`
+      : createId();
   }
 
   private get roomKey(): string {
@@ -596,14 +621,6 @@ export class Engine {
     if (!this.stopped && exclusive) await this.collectGarbage();
     if (this.stopped) return;
     if (this.room.deckId && !this.currentDeck()) this.importTarget();
-    const recent = this.recentDecks()[0];
-    if (!room && this.role === "remote" && recent) {
-      this.room = {
-        ...emptyRoom(),
-        clock: { n: 0, by: this.writer },
-        deckId: recent.deck.id,
-      };
-    }
   }
 
   private async warm(load: (hashes: string[]) => Promise<void>) {
@@ -823,6 +840,7 @@ export class Engine {
     if (this.room.deckId && !this.currentDeck()) this.importTarget();
     void this.store.saveRoom(this.roomKey, this.room);
     this.broadcast({ t: "state", state: this.room });
+    this.onUse();
     return true;
   }
 
@@ -834,7 +852,12 @@ export class Engine {
       known && known.clock.n !== 0 ? mergeDecks(known, incoming) : incoming;
     if (known && digest(deck) === digest(known)) return false;
     this.persistDeck(deck);
+    if (!known || known.clock.n === 0) {
+      this.received.add(deck.id);
+      this.onReceive([...this.received]);
+    }
     this.broadcast({ t: "deck", deck });
+    this.onUse();
     return true;
   }
 
@@ -850,6 +873,7 @@ export class Engine {
     this.room = mergeRooms(this.room, { ...next, marks });
     void this.store.saveRoom(this.roomKey, this.room);
     this.broadcast({ t: "state", state: this.room });
+    this.onUse();
     this.emit();
     this.pump();
   }
@@ -860,6 +884,7 @@ export class Engine {
     const deck = { ...edit(current), clock: this.nextClock(current.clock) };
     this.persistDeck(deck);
     this.broadcast({ t: "deck", deck });
+    this.onUse();
     this.emit();
     this.pump();
   }
@@ -882,6 +907,23 @@ export class Engine {
   private currentDeck(): Deck | null {
     const id = this.room.deckId;
     return id ? (this.decks.get(id)?.deck ?? null) : null;
+  }
+
+  private borrowedDecks(): Deck[] {
+    return [...this.decks.values()]
+      .map(({ deck }) => deck)
+      .filter(
+        ({ id, owner }) => this.received.has(id) && owner !== this.browserId,
+      );
+  }
+
+  private freeName(name: string): string {
+    const taken = new Set(
+      [...this.decks.values()].map(({ deck }) => deck.name),
+    );
+    let next = name;
+    for (let count = 2; taken.has(next); count += 1) next = `${name} ${count}`;
+    return next;
   }
 
   private itemIds(): string[] {
@@ -1066,6 +1108,7 @@ export class Engine {
       have,
       total,
       stored: this.held.size,
+      borrowed: this.borrowedDecks().length,
     };
   }
 }

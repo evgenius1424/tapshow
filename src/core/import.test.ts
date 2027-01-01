@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { filterItems, letterOf } from "../phone/filter";
-import { isCode, normalizeCode } from "./ids";
+import { codeOf, createKey, isCode } from "./ids";
 import {
   groupFromPath,
   labelFromPath,
@@ -65,9 +65,12 @@ describe("finding", () => {
 });
 
 describe("room codes", () => {
-  it("accepts sloppy typing", () => {
-    expect(normalizeCode("ab-c 234")).toBe("ABC234");
-    expect(isCode("ABC234")).toBe(true);
-    expect(isCode("ABC23")).toBe(false);
+  it("come from the key and don't reveal it", () => {
+    const key = createKey();
+    const code = codeOf(key);
+    expect(isCode(code)).toBe(true);
+    expect(codeOf(key)).toBe(code);
+    expect(codeOf(createKey())).not.toBe(code);
+    expect(isCode("ABC234")).toBe(false);
   });
 });

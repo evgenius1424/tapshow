@@ -23,6 +23,7 @@ export function LiveBar({
   display,
   order,
   isEditor,
+  isLocal,
   best,
   onShowBest,
   children,
@@ -33,6 +34,7 @@ export function LiveBar({
   display: Status | undefined;
   order: string[];
   isEditor: boolean;
+  isLocal: boolean;
   best: Item | null;
   onShowBest: () => void;
   children?: React.ReactNode;
@@ -81,7 +83,7 @@ export function LiveBar({
               />
             )}
             <span className="truncate">
-              {room.blank ? "Open" : "Show"} {best.label}
+              {room.blank || isLocal ? "Open" : "Show"} {best.label}
             </span>
           </button>
         ) : room.blank ? (
@@ -136,20 +138,23 @@ export function LiveBar({
           </>
         ) : (
           <p className="text-muted-foreground">
-            {isEditor
-              ? isDesktop
-                ? "Arrows move, Enter opens, Delete removes."
-                : "Pick an item to rename, show or remove it."
-              : children
-                ? "Type a letter or tap to show."
-                : isDesktop
-                  ? "Type a name and press Enter, or click to show."
-                  : "Tap to show. Hold for a private look."}
+            {isLocal
+              ? "Pick an item to rename or remove it."
+              : isEditor
+                ? isDesktop
+                  ? "Arrows move, Enter opens, Delete removes."
+                  : "Pick an item to rename, show or remove it."
+                : children
+                  ? "Type a letter or tap to show."
+                  : isDesktop
+                    ? "Type a name and press Enter, or click to show."
+                    : "Tap to show. Hold for a private look."}
           </p>
         )}
-        {children && <div className="ml-auto">{hide}</div>}
+        {children && !isLocal && <div className="ml-auto">{hide}</div>}
       </div>
-      {children || (
+      {children}
+      {!children && !isLocal && (
         <div className="mt-3 flex gap-2 lg:mt-0 lg:w-96">
           {!room.blank && (
             <Control label="Previous" onClick={() => engine.step(-1, order)}>

@@ -3,12 +3,17 @@ import "./styles.css";
 import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
-import { isCode, normalizeCode } from "./core/ids";
-import { claimDisplayRoom, displayRoom, lastRemoteRoom } from "./core/session";
+import {
+  codeFromLink,
+  hasEnded,
+  lastRemoteRoom,
+  remoteUrl,
+} from "./core/session";
 import { registerWorker } from "./lib/register-worker";
 import { JoinScreen } from "./phone/join-screen";
 
 const PHONE_QUERY = "(pointer: coarse) and (max-width: 820px)";
+const OLD_CODE = /^[A-Z2-9]{6}$/;
 
 document.documentElement.classList.add("dark");
 void resolveScreen().then((screen) =>
@@ -16,31 +21,24 @@ void resolveScreen().then((screen) =>
 );
 
 registerWorker();
+window.addEventListener("hashchange", () => location.reload());
 
 async function resolveScreen(): Promise<ReactNode> {
-  const [, section, param] = location.pathname.split("/");
+  const [, section = ""] = location.pathname.split("/");
+  if (section === "screen") return openDisplay();
+  if (section === "decks") return openDecks();
   if (section === "r") {
-    const code = normalizeCode(param ?? "");
-    return isCode(code) ? openRemote(code) : <JoinScreen />;
+    const code = codeFromLink(location.hash);
+    return code && !hasEnded(code) ? openRemote(code) : <JoinScreen hasEnded />;
   }
-  if (section === "screen") {
-    const code = normalizeCode(param ?? "");
-    if (isCode(code)) claimDisplayRoom(code);
-    return openDisplay();
-  }
-  if (section && isCode(section) && section !== displayRoom()) {
-    history.replaceState(null, "", `/r/${section}`);
-    return openRemote(section);
-  }
-  const isOwnRoom = section !== undefined && isCode(section);
+  if (OLD_CODE.test(section)) return <JoinScreen hasEnded />;
   const wantsRemote =
-    section === "remote" ||
-    (!isOwnRoom && window.matchMedia(PHONE_QUERY).matches);
+    section === "remote" || window.matchMedia(PHONE_QUERY).matches;
   if (!wantsRemote) return openDisplay();
 
   const code = lastRemoteRoom();
-  if (!code || !isCode(code)) return <JoinScreen />;
-  history.replaceState(null, "", `/r/${code}`);
+  if (!code) return <JoinScreen hasEnded={location.search === "?ended"} />;
+  history.replaceState(null, "", remoteUrl(code));
   return openRemote(code);
 }
 
@@ -52,4 +50,9 @@ async function openDisplay(): Promise<ReactNode> {
 async function openRemote(code: string): Promise<ReactNode> {
   const { default: RemoteApp } = await import("./phone/remote-app");
   return <RemoteApp code={code} />;
+}
+
+async function openDecks(): Promise<ReactNode> {
+  const { LocalDecks } = await import("./phone/remote-app");
+  return <LocalDecks />;
 }

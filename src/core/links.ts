@@ -7,7 +7,7 @@ import type {
 } from "@trystero-p2p/nostr";
 
 import { loadTurnServers } from "./ice";
-import type { Link, LinkHandlers, Message } from "./types";
+import type { GateMessage, Message, RawLink } from "./types";
 
 const APP_ID = "evgenius1424/tapshow";
 const MAX_RECEIVE_BYTES = 1024 ** 3;
@@ -29,7 +29,7 @@ const MQTT_BROKERS = readUrls(import.meta.env.VITE_MQTT_BROKERS, [
 
 type Join = (config: JoinRoomConfig, code: string) => Room | Promise<Room>;
 
-export function createLinks(code: string): Link[] {
+export function createLinks(code: string): RawLink[] {
   return [
     ...(NOSTR_RELAYS.length > 0
       ? [lazyLink(() => import("@trystero-p2p/nostr"), NOSTR_RELAYS, code)]
@@ -40,8 +40,8 @@ export function createLinks(code: string): Link[] {
   ];
 }
 
-export function createLink(join: Join, urls: string[], code: string): Link {
-  let handlers: LinkHandlers;
+export function createLink(join: Join, urls: string[], code: string): RawLink {
+  let handlers: Parameters<RawLink["start"]>[0];
   let room: Room | null = null;
   let messages: MessageAction<JsonValue> | null = null;
   let blobs: MessageAction<Blob> | null = null;
@@ -82,7 +82,7 @@ export function createLink(join: Join, urls: string[], code: string): Link {
       (data, { peerId }) =>
         !closed &&
         active === room &&
-        handlers.onMessage(peerId, data as unknown as Message),
+        handlers.onMessage(peerId, data as unknown as Message | GateMessage),
     );
     blobs.onMessage((data, { peerId, metadata }) => {
       if (closed || active !== room || !metadata) return;
@@ -138,7 +138,7 @@ export function createLink(join: Join, urls: string[], code: string): Link {
     },
     send: (message, peerId) => {
       messages
-        ?.send(message as unknown as JsonValue, { target: peerId ?? null })
+        ?.send(message as unknown as JsonValue, { target: peerId })
         .catch(() => undefined);
     },
     sendBlob: async (hash, blob, peerId) => {
@@ -146,6 +146,12 @@ export function createLink(join: Join, urls: string[], code: string): Link {
         target: peerId,
         metadata: { hash, type: blob.type },
       });
+    },
+    binding: (peerId) => {
+      const connection = room?.getPeers()[peerId]?.connection;
+      const own = fingerprintOf(connection?.localDescription);
+      const peer = fingerprintOf(connection?.remoteDescription);
+      return own && peer ? { own, peer } : null;
     },
     probe: () => void probe(),
     close: () => {
@@ -160,7 +166,7 @@ function lazyLink(
   load: () => Promise<{ joinRoom: Join }>,
   urls: string[],
   code: string,
-): Link {
+): RawLink {
   let library: ReturnType<typeof load> | undefined;
   const loadOnce = () => {
     library ??= nextPaint().then(load);
@@ -179,6 +185,15 @@ function lazyLink(
       link.start(handlers);
     },
   };
+}
+
+function fingerprintOf(
+  description: RTCSessionDescription | null | undefined,
+): string {
+  const lines = description?.sdp.match(/^a=fingerprint:.+$/gm) ?? [];
+  return [...new Set(lines.map((line) => line.trim().toLowerCase()))]
+    .sort()
+    .join();
 }
 
 function nextPaint(): Promise<void> {

@@ -11,13 +11,32 @@ Open the site on the big screen, scan the code with a phone, and tap what should
 - **Content lives on the devices.** Decks and files are kept in IndexedDB. The screen copies the whole deck, so a tap only sends an id.
 - **The newest state wins.** Every device holds the full room state with a logical clock and exchanges it on each connection.
 
-## Sharing a room
+## Rooms
 
-The screen's address is `/CODE`. On the browser that owns the screen it reopens the screen, and everywhere else it opens the remote. Anyone with the link can control the room and change its content.
+Decks belong to a device. A room is for one event.
+
+- A new room starts without a deck. Only the deck you choose is sent to the other devices.
+- The first phone that scans the screen becomes the remote. Every later device shows a number and waits until someone taps **Allow**.
+- A room is over 12 hours after its last use, or when someone taps **End room**. The link then reaches nobody.
+- **End and clear other devices** also removes the decks they received in that room. On a borrowed computer, **End and clear this screen** does the same for that screen. Files someone has saved elsewhere can't be taken back.
+
+A device that is offline when the room is ended by hand misses the message. It keeps its copy, and its own 12 hours run out later.
+
+### Addresses
+
+| Address     | What it opens                                           |
+| ----------- | ------------------------------------------------------- |
+| `/`         | The screen on a computer, the remote on a phone         |
+| `/screen`   | Always the screen                                       |
+| `/remote`   | Always the remote, in the last room if it is still open |
+| `/r#SECRET` | An invitation. Always the remote                        |
+| `/decks`    | The decks on this device, without a room                |
+
+The secret comes after `#`, so browsers never send it to the server. It is derived from a key that only admitted devices hold. Two devices exchange content only after each has proved to the other that it has the key, and the proof is tied to their direct connection.
 
 ## Moving the screen
 
-Open `/screen/CODE` on any device, or enter the code under **Continue a room from another device**. Several screens can show the same room, and each one copies the whole deck. Once a screen has every file, the device the content came from can be closed.
+Open the link on the other device, allow it, then choose **Use as the screen instead** there. Several screens can show the same room, and each one copies the whole deck. Once a screen has every file, the device the content came from can be closed.
 
 A room has no server copy, so at least one device holding the content must be online when a new screen joins. Phones hold everything except originals over 50 MB.
 
@@ -26,7 +45,7 @@ A room has no server copy, so at least one device holding the content must be on
 - On the phone, with the plus button.
 - On the screen, with **Add content**, by dropping files or folders, or by pasting pictures and text.
 - **Edit deck** on the screen opens the same editor as the remote, to rename, show or remove items and manage decks. It shows names, so it closes by itself when something goes on that screen, unless another screen is connected.
-- On any other computer, by opening `/r/CODE`.
+- On any other computer, by opening the room link and allowing that computer.
 
 Every device can edit at the same time, also while offline. Additions, removals and renames are merged on the next connection.
 

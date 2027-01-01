@@ -1,21 +1,13 @@
 import { QrCode } from "../lib/qr-code";
 
-export function Overlay({
-  url,
-  code,
-  linked,
-}: {
-  url: string;
-  code: string;
-  linked: boolean;
-}) {
+export function Overlay({ url, linked }: { url: string; linked: boolean }) {
   return (
     <aside className="absolute bottom-6 left-6 flex items-center gap-4 rounded-2xl screen-chrome bg-black/70 p-3 pr-6 backdrop-blur-xl">
       <QrCode value={url} className="size-24 rounded-lg" />
       <div>
-        <p className="font-mono text-2xl tracking-[0.15em]">{code}</p>
+        <p className="text-xl font-semibold">Screen</p>
         <p className="mt-1 text-sm text-white/60">
-          {linked ? "Phone connected" : "Waiting for a phone"}
+          {linked ? "Remote connected" : "Waiting for a remote"}
         </p>
       </div>
     </aside>
