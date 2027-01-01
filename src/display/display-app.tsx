@@ -39,6 +39,7 @@ import { type Action, CommandMenu, MenuKeys } from "../shared/command-menu";
 import { usePaste } from "../shared/use-paste";
 import { useAddContent } from "../shared/use-add-content";
 import { Waiting } from "../shared/waiting";
+import { AwakeVideo } from "./awake-video";
 import { Overlay } from "./overlay";
 import { Pairing } from "./pairing";
 import { Stage } from "./stage";
@@ -91,7 +92,7 @@ export default function DisplayApp() {
     if (visible && isOnlyScreen) setIsEditing(false);
   }
 
-  useWakeLock();
+  const isHeldAwake = useWakeLock();
   useEffect(() => {
     const timer = setTimeout(
       () => void loadRemote().then(setEditor, () => undefined),
@@ -177,6 +178,7 @@ export default function DisplayApp() {
         style={{ cursor: isActive ? "default" : "none" }}
         onDoubleClick={toggleFullscreen}
       >
+        {!isHeldAwake && <AwakeVideo />}
         <Stage
           engine={engine}
           item={live}

@@ -1,4 +1,6 @@
-import type { Problem } from "../core/gate";
+import type { Problem as GateProblem } from "../core/gate";
+
+export type Problem = GateProblem | "asleep";
 
 type Explanation = { label: string; title: string; text: string };
 
@@ -7,6 +9,11 @@ export const PROBLEMS: Record<Problem, Explanation> = {
     label: "Blocked",
     title: "The network may be blocking this",
     text: "The other device is online, but the two can't connect directly. Put both on the same Wi-Fi, but not a guest network. Tapshow keeps trying.",
+  },
+  asleep: {
+    label: "No answer",
+    title: "The screen stopped answering",
+    text: "It may have gone to sleep. Wake it with its remote or a tap. If nothing changes, reload its page. Your last pick appears when it's back.",
   },
   "peer-outdated": {
     label: "Reload screen",

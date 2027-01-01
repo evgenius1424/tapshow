@@ -232,6 +232,36 @@ test("the show moves to another screen and the laptop closes", async ({
   await expect(phone.getByTestId("delivery")).toHaveText("On screen");
 });
 
+test("a screen without a wake lock stays awake with a video", async ({
+  browser,
+}) => {
+  const { screen, phone } = await pair(browser, () =>
+    Object.defineProperty(navigator, "wakeLock", { value: undefined }),
+  );
+  await addWords(phone, "Tiger");
+  await tile(phone, "Tiger").click();
+  await expect(screen.getByTestId("stage")).toHaveText("Tiger");
+  const video = screen.getByTestId("awake");
+  const isPlaying = (node: HTMLVideoElement) => !node.paused && node.muted;
+  await expect.poll(() => video.evaluate(isPlaying)).toBe(true);
+  await video.evaluate((node: HTMLVideoElement) => node.pause());
+  await expect.poll(() => video.evaluate(isPlaying)).toBe(true);
+});
+
+test("the phone says when the screen stops answering", async ({ browser }) => {
+  const { screen, phone } = await pair(browser);
+  const context = screen.context();
+  await addWords(phone, "Tiger");
+  await screen.close();
+  const connection = phone.getByTestId("connection");
+  await expect(connection).toHaveText("No answer", { timeout: 40_000 });
+  await tile(phone, "Tiger").click();
+  const reopened = await context.newPage();
+  await reopened.goto("/screen");
+  await expect(reopened.getByTestId("stage")).toHaveText("Tiger");
+  await expect(connection).toHaveText("Connected");
+});
+
 test("a link from before private rooms asks for a reload", async ({
   browser,
 }) => {
@@ -627,11 +657,12 @@ async function pastePicture(page: Page, color: string): Promise<void> {
   );
 }
 
-async function pair(browser: Browser) {
+async function pair(browser: Browser, prepareScreen = () => {}) {
   const screenContext = await browser.newContext({
     viewport: { width: 1920, height: 1080 },
   });
   const phoneContext = await browser.newContext(PHONE);
+  await screenContext.addInitScript(prepareScreen);
   const screen = await screenContext.newPage();
   await screen.goto("/screen");
   const link = await linkOf(screen);

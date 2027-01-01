@@ -1,18 +1,19 @@
 import { Power, ScreenShare } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { cn } from "@/lib/utils";
 
 import type { Engine } from "../core/engine";
 import { becomeScreen, remoteUrl } from "../core/session";
-import type { Problem } from "../core/gate";
 import type { Status } from "../core/types";
 import { QrCode } from "../lib/qr-code";
 import type { Displays } from "./displays";
 import { copyLink } from "../shared/copy-link";
-import { PROBLEMS } from "../shared/problems";
+import { type Problem, PROBLEMS } from "../shared/problems";
 import { Sheet } from "../shared/sheet";
 
+const CHECK_MS = 2_000;
+const CHECKS_UNTIL_ASLEEP = 10;
 const ROW_CLASS =
   "press flex h-14 items-center gap-3 rounded-2xl bg-secondary px-4 text-base font-medium";
 
@@ -30,7 +31,9 @@ export function ConnectionButton({
   onEnd: () => void;
 }) {
   const [isOpen, setIsOpen] = useState(false);
-  const explanation = display || !problem ? null : PROBLEMS[problem];
+  const isAsleep = useIsAsleep(display !== undefined);
+  const cause = problem ?? (isAsleep ? "asleep" : null);
+  const explanation = display || !cause ? null : PROBLEMS[cause];
   const remotes = devices.filter((device) => device.role === "remote").length;
 
   return (
@@ -122,6 +125,25 @@ export function ConnectionButton({
       </Sheet>
     </>
   );
+}
+
+function useIsAsleep(isConnected: boolean): boolean {
+  const [wasConnected, setWasConnected] = useState(false);
+  const [isAsleep, setIsAsleep] = useState(false);
+  if (isConnected && !wasConnected) setWasConnected(true);
+  if (isConnected && isAsleep) setIsAsleep(false);
+
+  useEffect(() => {
+    if (isConnected || !wasConnected) return;
+    let missed = 0;
+    const timer = setInterval(() => {
+      missed = navigator.onLine ? missed + 1 : 0;
+      setIsAsleep(missed >= CHECKS_UNTIL_ASLEEP);
+    }, CHECK_MS);
+    return () => clearInterval(timer);
+  }, [isConnected, wasConnected]);
+
+  return isAsleep;
 }
 
 function summarize(display: Displays | undefined): string {

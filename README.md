@@ -104,6 +104,10 @@ Guest Wi-Fi and some mobile networks block direct connections. The phone then sa
 - `TURN_KEY_ID`
 - `TURN_KEY_API_TOKEN`
 
+## Projectors and TVs
+
+A browser that goes to sleep keeps its last picture but can't receive anything. Tapshow asks the browser to stay awake, or plays a silent video if it can't ask. The phone says **No answer** about half a minute after the screen stops. Some devices sleep anyway, so turn off the sleep timer and screen saver in their settings.
+
 ## Screen keyboard
 
 | Key                         | Action         |

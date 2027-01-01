@@ -1,7 +1,7 @@
 import trace from "../../spec/traces/Deck-Sort.txt?raw";
 import { expect, it, afterEach, vi } from "vitest";
 import { Hub, memoryStore, settle } from "../test/fakes";
-import { Engine } from "./engine";
+import { Engine, SLEEP_GAP_MS, TICK_MS } from "./engine";
 import { mergeDecks } from "./deck";
 import { hashBlob } from "./ids";
 import type { Link, Item, LinkHandlers } from "./types";
@@ -342,6 +342,26 @@ it("probes a stranded screen and keeps urgent requests within the cap", async ()
   expect(screen["inflight"].has("5".repeat(64))).toBe(true);
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(Date.now() + 15000);
+  screen["tick"]();
+  expect(probe).toHaveBeenCalledOnce();
+});
+
+it("probes right after a sleep, however long it backed off before", async () => {
+  const probe = vi.fn();
+  const screen = new Engine({
+    code: "ABCDEF",
+    role: "display",
+    links: [{ ...new Hub().link("screen"), probe }],
+    store: memoryStore(),
+  });
+  engines.push(screen);
+  await screen.start();
+  screen["watchdogMs"] = 60_000;
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.now() + TICK_MS);
+  screen["tick"]();
+  expect(probe).not.toHaveBeenCalled();
+  vi.setSystemTime(Date.now() + SLEEP_GAP_MS + 1);
   screen["tick"]();
   expect(probe).toHaveBeenCalledOnce();
 });
