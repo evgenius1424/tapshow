@@ -1,10 +1,10 @@
 import { digest } from "./digest";
-import { codeOf } from "./ids";
+import { codeOf, codeOfIdentity, identityOf, isSigned, sign } from "./ids";
 import type { GateMessage, Link, Message, RawLink, Role } from "./types";
 
 export const GATE_TICK_MS = 2_000;
 export const BLOCKED_MS = 120_000;
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 
 const LEAVE_POLL_MS = 50;
 
@@ -33,12 +33,15 @@ export type GateOptions = {
   onExpire: () => void;
 };
 
+type Proof = { identity: string; signature: string };
+
 type Peer = {
   link: RawLink;
   id: string;
+  isMember: boolean;
   isTrusted: boolean;
   version: number;
-  proof: string | null;
+  proof: Proof | null;
   request: JoinRequest | null;
   enter: () => void;
 };
@@ -80,6 +83,7 @@ export class Gate {
             const peer: Peer = {
               link,
               id,
+              isMember: false,
               isTrusted: false,
               version: PROTOCOL,
               proof: null,
@@ -179,8 +183,12 @@ export class Gate {
     }
     switch (message.t) {
       case "proof":
-        if (typeof message.proof !== "string") return;
-        peer.proof = message.proof;
+        if (
+          typeof message.proof !== "string" ||
+          typeof message.identity !== "string"
+        )
+          return;
+        peer.proof = { identity: message.identity, signature: message.proof };
         this.check(peer);
         if (peer.isTrusted && !message.known) this.sendProof(peer);
         break;
@@ -200,7 +208,7 @@ export class Gate {
         this.peers.forEach((other) => this.sendProof(other));
         break;
       case "deny":
-        if (!this.key) this.isDenied = true;
+        if (!this.key && peer.isMember) this.isDenied = true;
         break;
       case "end":
         if (peer.isTrusted) this.options.onEnd(message.clear === true);
@@ -238,18 +246,33 @@ export class Gate {
   }
 
   private check(peer: Peer): void {
-    if (peer.isTrusted || !peer.proof || !this.key) return;
-    const binding = peer.link.binding(peer.id);
-    if (!binding || peer.proof !== prove(this.key, binding.peer, binding.own))
-      return;
+    if (peer.isTrusted) return;
+    if (!peer.isMember) {
+      peer.isMember = this.isProven(peer);
+      if (peer.isMember && !this.key) this.greet(peer);
+    }
+    if (!peer.isMember || !this.key) return;
     peer.isTrusted = true;
     peer.request = null;
     peer.enter();
   }
 
+  private isProven({ link, id, proof }: Peer): boolean {
+    const binding = link.binding(id);
+    return (
+      binding !== null &&
+      proof !== null &&
+      codeOfIdentity(proof.identity) === this.options.code &&
+      isSigned(proof.identity, proof.signature, {
+        from: binding.peer,
+        to: binding.own,
+      })
+    );
+  }
+
   private greet(peer: Peer): void {
     if (this.key) this.sendProof(peer);
-    else if (!this.isDenied)
+    else if (peer.isMember && !this.isDenied)
       peer.link.send(
         {
           t: "knock",
@@ -267,7 +290,8 @@ export class Gate {
     peer.link.send(
       {
         t: "proof",
-        proof: prove(this.key, binding.own, binding.peer),
+        identity: identityOf(this.key),
+        proof: sign(this.key, { from: binding.own, to: binding.peer }),
         known: peer.isTrusted,
         v: PROTOCOL,
       },
@@ -315,8 +339,7 @@ export class Gate {
     return {
       isIn: this.key !== null,
       isAsking:
-        this.key === null &&
-        [...this.peers].some(({ version }) => version === PROTOCOL),
+        this.key === null && [...this.peers].some(({ isMember }) => isMember),
       isDenied: this.isDenied && this.key === null,
       number: numberOf(this.device),
       requests: [...requests.values()],
@@ -330,10 +353,6 @@ export class Gate {
     if (versions.some((version) => version < PROTOCOL)) return "peer-outdated";
     return this.blocked.size > 0 ? "blocked" : null;
   }
-}
-
-function prove(key: string, from: string, to: string): string {
-  return digest({ key, from, to });
 }
 
 function numberOf(device: string): number {

@@ -1,3 +1,6 @@
+import { ed25519 } from "@noble/curves/ed25519.js";
+import { hexToBytes } from "@noble/hashes/utils.js";
+
 import { digest } from "./digest";
 
 const CODE_LENGTH = 26;
@@ -8,8 +11,36 @@ export function createKey(): string {
   return toHex(crypto.getRandomValues(new Uint8Array(KEY_BYTES)));
 }
 
+export function identityOf(key: string): string {
+  return toHex(ed25519.getPublicKey(hexToBytes(key)));
+}
+
+export function sign(key: string, value: object): string {
+  return toHex(ed25519.sign(hexToBytes(digest(value)), hexToBytes(key)));
+}
+
+export function isSigned(
+  identity: string,
+  signature: string,
+  value: object,
+): boolean {
+  try {
+    return ed25519.verify(
+      hexToBytes(signature),
+      hexToBytes(digest(value)),
+      hexToBytes(identity),
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function codeOf(key: string): string {
-  const hash = digest({ room: key });
+  return codeOfIdentity(identityOf(key));
+}
+
+export function codeOfIdentity(identity: string): string {
+  const hash = digest({ room: identity });
   return Array.from({ length: CODE_LENGTH }, (_, index) => {
     const byte = parseInt(hash.slice(index * 2, index * 2 + 2), 16);
     return CODE_ALPHABET[byte % CODE_ALPHABET.length];
