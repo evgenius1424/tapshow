@@ -32,7 +32,7 @@ A device that is offline when the room is ended by hand misses the message. It k
 | `/r#SECRET` | An invitation. Always the remote                        |
 | `/decks`    | The decks on this device, without a room                |
 
-The secret comes after `#`, so browsers never send it to the server. It is derived from a key that only admitted devices hold. Two devices exchange content only after each has proved to the other that it has the key, and the proof is tied to their direct connection.
+The secret comes after `#`, so browsers never send it to the server. It is derived from a key that only admitted devices hold. Two devices exchange content only after each has proved to the other that it has the key, and the proof is tied to their direct connection. A waiting device also checks this proof before it asks to join.
 
 ## Moving the screen
 

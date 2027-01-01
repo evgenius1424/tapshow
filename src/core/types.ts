@@ -61,7 +61,7 @@ export type Message =
   | { t: "lack"; hash: string };
 
 export type GateMessage =
-  | { t: "proof"; proof: string; known: boolean; v?: number }
+  | { t: "proof"; identity: string; proof: string; known: boolean; v?: number }
   | { t: "knock"; device: string; role: Role; v?: number }
   | { t: "admit"; key: string }
   | { t: "deny" }
