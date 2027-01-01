@@ -10,17 +10,20 @@ import {
 } from "idb-keyval";
 import { BlobCache } from "./blob-cache";
 import { hashBlob } from "./ids";
-import { mergeStored, mergeRooms } from "./deck";
+import { deckHashes, mergeStored, mergeRooms } from "./deck";
 import type { DeckRecord, RoomState, Store, StoredDeck } from "./types";
 type Bytes = { buffer: ArrayBuffer; type: string };
 
+const LOCK = "spielenium-v2-store";
+const DECKS = "spielenium-v2-decks";
+const BLOBS = "spielenium-v2-blobs";
 const DEFAULT_CACHE_BYTES = 64 * 1024 * 1024;
 
 export function createBrowserStore(cacheBytes = DEFAULT_CACHE_BYTES): Store {
   const cache = new BlobCache(cacheBytes);
-  const decks = resilient<DeckRecord>("spielenium-v2-decks", mergeStored);
+  const decks = resilient<DeckRecord>(DECKS, mergeStored);
   const rooms = resilient<RoomState>("spielenium-v2-rooms", mergeRooms);
-  const blobs = resilient<Bytes>("spielenium-v2-blobs");
+  const blobs = resilient<Bytes>(BLOBS);
   const legacyDecks = resilient<StoredDeck>("spielenium-decks");
   const legacyRooms = resilient<RoomState>("spielenium-rooms");
   const legacyBlobs = resilient<Bytes>("spielenium-blobs");
@@ -35,15 +38,14 @@ export function createBrowserStore(cacheBytes = DEFAULT_CACHE_BYTES): Store {
         const held = new Promise<void>((resolve) => {
           release = resolve;
         });
-        const name = "spielenium-v2-store";
         await new Promise<void>((resolve) => {
           const share = () =>
-            navigator.locks.request(name, { mode: "shared" }, () => {
+            navigator.locks.request(LOCK, { mode: "shared" }, () => {
               resolve();
               return held;
             });
           void navigator.locks
-            .request(name, { ifAvailable: true }, async (lock) => {
+            .request(LOCK, { ifAvailable: true }, async (lock) => {
               if (lock) {
                 clean = true;
                 await migrate();
@@ -151,6 +153,24 @@ export function createBrowserStore(cacheBytes = DEFAULT_CACHE_BYTES): Store {
     )
       await migration.set("done", true);
   }
+}
+
+export async function deleteUnusedFiles(waitMs: number): Promise<void> {
+  await navigator.locks?.request(
+    LOCK,
+    { signal: AbortSignal.timeout(waitMs) },
+    async () => {
+      const decks = resilient<DeckRecord>(DECKS, mergeStored);
+      const blobs = resilient<Bytes>(BLOBS);
+      const used = new Set(
+        (await decks.entries()).flatMap(([, record]) =>
+          "deleted" in record ? [] : deckHashes(record.deck),
+        ),
+      );
+      const unused = (await blobs.keys()).filter((hash) => !used.has(hash));
+      if (decks.healthy() && blobs.healthy()) await blobs.delete(unused);
+    },
+  );
 }
 
 function toBlob({ buffer, type }: Bytes): Blob {

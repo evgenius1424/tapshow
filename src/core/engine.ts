@@ -1,6 +1,6 @@
 import { digest } from "./digest";
 import { isNewer } from "./clock";
-import { canonicalDeck, mergeDecks, mergeRooms } from "./deck";
+import { canonicalDeck, deckHashes, mergeDecks, mergeRooms } from "./deck";
 import { MAX_HINTS, valid } from "./wire";
 import type { RestoredDeck } from "./backup";
 import { createId, hashBlob } from "./ids";
@@ -529,7 +529,6 @@ export class Engine {
       this.decks.delete(id);
       await this.store.forgetDeck(id);
     }
-    await this.collectGarbage();
   }
 
   report(
@@ -1128,17 +1127,6 @@ function emptyRoom(): RoomState {
     paused: false,
     played: [],
   };
-}
-
-function deckHashes(deck: Deck): string[] {
-  return [
-    ...new Set(
-      deck.items.flatMap((item) => [
-        ...(item.media ? [item.media.hash] : []),
-        ...(item.thumb ? [item.thumb.hash] : []),
-      ]),
-    ),
-  ];
 }
 
 function thumbHashes(deck: Deck): string[] {

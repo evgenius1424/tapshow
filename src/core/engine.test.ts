@@ -134,7 +134,6 @@ describe("Engine", () => {
     );
 
     await screen.forgetBorrowedDecks();
-    expect(await store.blobKeys()).toEqual([]);
     screen.stop();
     const later = await open(new Hub(), "display", store, "OTHER2");
     expect(later.getSnapshot().decks.map(({ name }) => name)).toEqual(["Mine"]);

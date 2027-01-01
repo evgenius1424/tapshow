@@ -80,6 +80,29 @@ test("the deck is edited in private while the screen is black", async ({
   await expect(screen.getByTestId("blank")).toHaveCSS("opacity", "0");
 });
 
+test("the screen's buttons stay tidy on a phone", async ({ browser }) => {
+  const { screen, phone } = await pair(browser);
+  await addWords(phone, "Tiger\nLion");
+  await tile(phone, "Tiger").click();
+  await expect(screen.getByTestId("stage")).toHaveText("Tiger");
+
+  for (const width of [320, 390]) {
+    await screen.setViewportSize({ width, height: 664 });
+    const boxes = await screen
+      .locator("aside, [data-chrome] button")
+      .evaluateAll((elements) =>
+        elements.map((element) => element.getBoundingClientRect().toJSON()),
+      );
+    expect(boxes.length).toBeGreaterThan(4);
+    for (const [index, box] of boxes.entries()) {
+      expect(box.left).toBeGreaterThanOrEqual(0);
+      expect(box.right).toBeLessThanOrEqual(width);
+      for (const other of boxes.slice(index + 1))
+        expect(overlaps(box, other)).toBe(false);
+    }
+  }
+});
+
 test("the screen survives a reload and the phone catches up", async ({
   browser,
 }) => {
@@ -654,6 +677,12 @@ async function pastePicture(page: Page, color: string): Promise<void> {
   }, color);
   await expect(page.getByRole("textbox", { name: "Picture name" })).toHaveValue(
     "",
+  );
+}
+
+function overlaps(a: DOMRect, b: DOMRect): boolean {
+  return (
+    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
   );
 }
 

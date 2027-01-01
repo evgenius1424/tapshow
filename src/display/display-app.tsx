@@ -47,6 +47,10 @@ import { Stage } from "./stage";
 const OVERLAY_MS = 2_500;
 const EDITOR_PRELOAD_MS = 1_000;
 const EDITOR_ID = "deck-editor";
+const CHROME_CLASS =
+  "absolute inset-x-[max(1rem,env(safe-area-inset-left),env(safe-area-inset-right))] bottom-[max(1rem,env(safe-area-inset-bottom))] flex flex-wrap items-end justify-between gap-3 sm:inset-x-[max(1.5rem,env(safe-area-inset-left),env(safe-area-inset-right))] sm:bottom-[max(1.5rem,env(safe-area-inset-bottom))]";
+const BUTTONS_CLASS =
+  "grid w-full grid-cols-2 gap-2 text-sm *:first:nth-last-[odd]:col-span-2 sm:ml-auto sm:flex sm:w-auto";
 
 const loadRemote = () => import("../phone/remote-app");
 
@@ -138,7 +142,16 @@ export default function DisplayApp() {
       run: () => pickBackup(addFiles),
     },
     { label: "Copy link", icon: Link, run: () => void copyLink(url) },
-    { label: "Full screen", icon: Expand, keys: "F", run: toggleFullscreen },
+    ...(document.fullscreenEnabled
+      ? [
+          {
+            label: "Full screen",
+            icon: Expand,
+            keys: "F",
+            run: toggleFullscreen,
+          },
+        ]
+      : []),
     {
       label: room.blank ? "Show the screen again" : "Black screen",
       icon: room.blank ? Eye : EyeOff,
@@ -199,42 +212,45 @@ export default function DisplayApp() {
             onSwitch={becomeRemote}
           />
         )}
-        {hasStage && <Overlay url={url} linked={linked} />}
-        {ready && (
-          <div
-            data-chrome
-            className="absolute right-6 bottom-6 flex gap-2 text-sm"
-          >
-            {room.blank && (
-              <ChromeButton onClick={() => engine.setBlank(false)}>
-                Show again
-              </ChromeButton>
-            )}
-            {hasStage && (
-              <>
-                <ChromeButton onClick={() => setIsAdding(true)}>
-                  Add content
+        <div className={CHROME_CLASS}>
+          {hasStage && <Overlay url={url} linked={linked} />}
+          {ready && (
+            <div data-chrome className={BUTTONS_CLASS}>
+              {room.blank && (
+                <ChromeButton onClick={() => engine.setBlank(false)}>
+                  Show again
                 </ChromeButton>
-                <ChromeButton onClick={edit}>Edit deck</ChromeButton>
-                <ChromeButton onClick={() => void copyLink(url)}>
-                  Copy link
-                </ChromeButton>
-              </>
-            )}
-            <ChromeButton onClick={() => setIsEnding(true)}>
-              End room
-            </ChromeButton>
-            <ChromeButton onClick={toggleFullscreen}>Full screen</ChromeButton>
-            {isDesktop && (
-              <ChromeButton
-                aria-label="Command menu"
-                onClick={() => setIsMenuOpen(true)}
-              >
-                <MenuKeys />
+              )}
+              {hasStage && (
+                <>
+                  <ChromeButton onClick={() => setIsAdding(true)}>
+                    Add content
+                  </ChromeButton>
+                  <ChromeButton onClick={edit}>Edit deck</ChromeButton>
+                  <ChromeButton onClick={() => void copyLink(url)}>
+                    Copy link
+                  </ChromeButton>
+                </>
+              )}
+              <ChromeButton onClick={() => setIsEnding(true)}>
+                End room
               </ChromeButton>
-            )}
-          </div>
-        )}
+              {document.fullscreenEnabled && (
+                <ChromeButton onClick={toggleFullscreen}>
+                  Full screen
+                </ChromeButton>
+              )}
+              {isDesktop && (
+                <ChromeButton
+                  aria-label="Command menu"
+                  onClick={() => setIsMenuOpen(true)}
+                >
+                  <MenuKeys />
+                </ChromeButton>
+              )}
+            </div>
+          )}
+        </div>
         {isDropping && (
           <div className="pointer-events-none absolute inset-6 grid place-items-center rounded-3xl border-2 border-dashed border-white/60 bg-black/70 text-3xl font-medium">
             Drop to add to the deck
@@ -303,7 +319,7 @@ function ChromeButton(props: React.ComponentProps<"button">) {
   return (
     <button
       type="button"
-      className="rounded-full screen-chrome bg-white/12 px-4 py-2 font-medium text-white/80 backdrop-blur-md hover:bg-white/25 hover:text-white active:scale-97"
+      className="rounded-full screen-chrome bg-white/12 px-4 py-2 font-medium whitespace-nowrap text-white/80 backdrop-blur-md hover:bg-white/25 hover:text-white active:scale-97 pointer-coarse:min-h-11"
       onDoubleClick={(event) => event.stopPropagation()}
       {...props}
     />

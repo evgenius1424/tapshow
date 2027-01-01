@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { createBrowserStore } from "./store";
+import { createBrowserStore, deleteUnusedFiles } from "./store";
 import { Engine } from "./engine";
 import { hashBlob } from "./ids";
 import type { RoomState } from "./types";
@@ -35,6 +35,7 @@ vi.mock("idb-keyval", () => ({
     keys.forEach((k) => d.delete(k)),
 }));
 afterEach(() => {
+  vi.unstubAllGlobals();
   db.clear();
   cuts.length = 0;
   quota.fail = false;
@@ -238,6 +239,45 @@ it.each(Array.from({ length: 8 }, (_, i) => i + 1))(
   },
 );
 
+it("keeps files another tab uses when a screen is cleared", async () => {
+  vi.stubGlobal("navigator", { locks: fakeLocks() });
+  const open = async () => {
+    const engine = new Engine({
+      code: "ABCDEF",
+      role: "display",
+      store: createBrowserStore(),
+      links: [],
+      received: ["guest"],
+    });
+    await engine.start();
+    return engine;
+  };
+  const blob = new Blob(["x"]);
+  const hash = await hashBlob(blob);
+  const media = { hash, size: 1, type: "image/png" };
+  const items = [{ kind: "image" as const, id: "p", label: "P", media }];
+  await createBrowserStore().putBlob(hash, blob);
+  await createBrowserStore().saveDeck(
+    { id: "guest", name: "Guest", clock: { n: 1, by: "g" }, items },
+    Date.now(),
+  );
+  const screen = await open();
+  const editor = await open();
+  const mine = editor.createDeck("Mine");
+  await editor.addItems(items, new Map([[hash, blob]]), mine);
+
+  await screen.forgetBorrowedDecks();
+  expect(db.get("spielenium-v2-blobs")!.has(hash)).toBe(true);
+  screen.stop();
+  await expect(deleteUnusedFiles(10)).rejects.toThrow();
+  expect(db.get("spielenium-v2-blobs")!.has(hash)).toBe(true);
+
+  await editor.deleteDeck(mine);
+  editor.stop();
+  await deleteUnusedFiles(10);
+  expect(db.get("spielenium-v2-blobs")!.has(hash)).toBe(false);
+});
+
 it("keeps a failed durable delete visible instead of reporting a temporary deletion", async () => {
   const store = createBrowserStore();
   const a = new Engine({ code: "ABCDEF", role: "remote", store, links: [] });
@@ -271,3 +311,29 @@ it("keeps a deletion made from a different room with a lower clock", async () =>
   expect(c.getSnapshot().decks).toEqual([]);
   c.stop();
 });
+
+function fakeLocks() {
+  const held = new Set<Promise<unknown>>();
+  let isExclusive = false;
+  return {
+    request: async (
+      _name: string,
+      options: { mode?: string; ifAvailable?: boolean; signal?: AbortSignal },
+      run: (lock: object | null) => Promise<unknown>,
+    ) => {
+      const isShared = options.mode === "shared";
+      while (isExclusive || (!isShared && held.size > 0)) {
+        if (options.ifAvailable) return run(null);
+        options.signal?.throwIfAborted();
+        await new Promise((resolve) => setTimeout(resolve, 1));
+      }
+      isExclusive = !isShared;
+      const work = run({});
+      held.add(work);
+      await work.finally(() => {
+        held.delete(work);
+        if (!isShared) isExclusive = false;
+      });
+    },
+  };
+}

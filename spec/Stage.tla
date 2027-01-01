@@ -1,22 +1,33 @@
 ---- MODULE Stage ----
 EXTENDS Naturals
-CONSTANTS WaitForLoad, Mask, Cancel
-VARIABLES live, frame, pending, loaded, blank, settled
-v == <<live,frame,pending,loaded,blank,settled>>
-Init == live=1 /\ frame=0 /\ pending=0 /\ loaded=FALSE /\ blank=FALSE /\ settled=FALSE
-Command == /\ ~settled /\ live'=3-live /\ blank' \in BOOLEAN
-           /\ pending'=(IF Cancel THEN 0 ELSE pending)
-           /\ UNCHANGED <<frame,loaded,settled>>
-Freeze == ~settled /\ settled'=TRUE /\ blank'=FALSE /\ UNCHANGED <<live,frame,pending,loaded>>
-Prepare == /\ pending=0 /\ frame#live /\ pending'=live
-           /\ UNCHANGED <<live,frame,loaded,blank,settled>>
-Reveal == /\ pending#0 /\ frame'=pending /\ loaded'=FALSE /\ pending'=0
-          /\ UNCHANGED <<live,blank,settled>>
-Load == frame#0 /\ ~loaded /\ loaded'=TRUE /\ UNCHANGED <<live,frame,pending,blank,settled>>
-Next == Command \/ Freeze \/ Prepare \/ Reveal \/ Load \/ UNCHANGED v
-Spec == Init /\ [][Next]_v /\ WF_v(Prepare) /\ WF_v(Reveal) /\ WF_v(Load)
-Showing == IF (Mask /\ blank) \/ (WaitForLoad /\ ~loaded) \/ frame#live THEN 0 ELSE frame
-Truth == (Showing#0 => (loaded /\ ~blank /\ frame=live)) /\ (pending=0 \/ pending=live)
-Progress == settled ~> (Showing=live)
+CONSTANTS WaitForLoad, Mask, Cancel, Cover
+VARIABLES live, top, media, blank, covered, wrong, settled
+v == <<live,top,media,blank,covered,wrong,settled>>
+Items == {1,2}
+\* Media is cold, previewed by its thumbnail, ready or failed. An item can load before it is chosen.
+Init == live=1 /\ top=0 /\ media=[i \in Items |-> "cold"] /\ blank=FALSE /\ covered=FALSE /\ wrong=FALSE /\ settled=FALSE
+Dark == blank \/ (Cover /\ covered)
+Exposed == Dark /\ ~Dark' /\ top' \notin {0,live'} /\ media'[live']#"failed"
+Command == /\ ~settled /\ live'=3-live /\ blank' \in BOOLEAN /\ covered'=(blank' \/ covered)
+           /\ UNCHANGED <<top,media,settled>> /\ wrong'=(wrong \/ Exposed)
+Freeze == ~settled /\ settled'=TRUE /\ blank'=FALSE /\ UNCHANGED <<live,top,media,covered>> /\ wrong'=(wrong \/ Exposed)
+Load == /\ \E i \in Items :
+           /\ \/ media[i]="cold" /\ media'=[media EXCEPT ![i]="preview"]
+              \/ media[i] \in {"cold","preview"} /\ media'=[media EXCEPT ![i]="ready"]
+              \/ media[i] \in {"cold","preview"} /\ media'=[media EXCEPT ![i]="failed"]
+        /\ UNCHANGED <<live,top,blank,covered,wrong,settled>>
+Finish == /\ media[live] \in {"cold","preview"} /\ media' \in {[media EXCEPT ![live]="ready"],[media EXCEPT ![live]="failed"]}
+          /\ UNCHANGED <<live,top,blank,covered,wrong,settled>>
+Drop == /\ \E i \in Items \ {live,top} : media[i]#"cold" /\ media'=[media EXCEPT ![i]="cold"]
+        /\ UNCHANGED <<live,top,blank,covered,wrong,settled>>
+Reveal == /\ \E i \in Items : (i=live \/ ~Cancel) /\ top#i /\ media[i] \in {"preview","ready"} /\ top'=i /\ wrong'=(wrong \/ i#live)
+          /\ UNCHANGED <<live,media,blank,covered,settled>>
+Uncover == /\ covered /\ ~blank /\ (top=live \/ media[live]="failed") /\ covered'=FALSE
+           /\ UNCHANGED <<live,top,media,blank,settled>> /\ wrong'=(wrong \/ Exposed)
+Next == Command \/ Freeze \/ Load \/ Finish \/ Drop \/ Reveal \/ Uncover \/ UNCHANGED v
+Spec == Init /\ [][Next]_v /\ WF_v(Finish) /\ WF_v(Reveal) /\ WF_v(Uncover)
+Showing == IF (Mask /\ blank) \/ top#live \/ (WaitForLoad /\ media[live]#"ready") THEN 0 ELSE live
+Truth == (Showing#0 => (media[live]="ready" /\ ~blank /\ top=live)) /\ ~wrong
+Progress == settled ~> (Showing=live \/ media[live]="failed")
 Witness == ~(settled /\ Showing=live)
 ====
