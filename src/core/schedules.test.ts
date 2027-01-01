@@ -119,6 +119,7 @@ it("keeps delivering commands from the awake phone during probes", async () => {
       onPeerJoin: (f: typeof joined) => {
         joined = f;
       },
+      onError: () => {},
       onPeerLeave: () => {},
     }));
     const link = createLink(

@@ -24,20 +24,28 @@ registerWorker();
 window.addEventListener("hashchange", () => location.reload());
 
 async function resolveScreen(): Promise<ReactNode> {
-  const [, section = ""] = location.pathname.split("/");
+  const [, section = "", oldCode = ""] = location.pathname.split("/");
   if (section === "screen") return openDisplay();
   if (section === "decks") return openDecks();
+  if (OLD_CODE.test(section) || (section === "r" && OLD_CODE.test(oldCode)))
+    return <JoinScreen intro="outdated" />;
   if (section === "r") {
     const code = codeFromLink(location.hash);
-    return code && !hasEnded(code) ? openRemote(code) : <JoinScreen hasEnded />;
+    return code && !hasEnded(code) ? (
+      openRemote(code)
+    ) : (
+      <JoinScreen intro="ended" />
+    );
   }
-  if (OLD_CODE.test(section)) return <JoinScreen hasEnded />;
   const wantsRemote =
     section === "remote" || window.matchMedia(PHONE_QUERY).matches;
   if (!wantsRemote) return openDisplay();
 
   const code = lastRemoteRoom();
-  if (!code) return <JoinScreen hasEnded={location.search === "?ended"} />;
+  if (!code)
+    return (
+      <JoinScreen intro={location.search === "?ended" ? "ended" : "start"} />
+    );
   history.replaceState(null, "", remoteUrl(code));
   return openRemote(code);
 }

@@ -2,9 +2,9 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { Hub, memoryStore, settle } from "../test/fakes";
 import { Engine } from "./engine";
-import { Gate, GATE_TICK_MS } from "./gate";
+import { BLOCKED_MS, Gate, GATE_TICK_MS, PROTOCOL } from "./gate";
 import { codeOf, createKey } from "./ids";
-import type { GateMessage, Item, Message, Role } from "./types";
+import type { GateMessage, Item, Message, RawLink, Role } from "./types";
 
 const key = createKey();
 const code = codeOf(key);
@@ -70,6 +70,7 @@ it("never sends content to, or takes commands from, an unknown device", async ()
     onLeave: () => undefined,
     onBlob: () => undefined,
     onProgress: () => undefined,
+    onBlocked: () => undefined,
     onMessage: (_id, message) => {
       seen.push(message);
       if (message.t === "proof") stranger.send(message, "phone");
@@ -102,6 +103,7 @@ it("ignores a key that doesn't belong to the link", async () => {
     onLeave: () => undefined,
     onBlob: () => undefined,
     onProgress: () => undefined,
+    onBlocked: () => undefined,
     onMessage: () => undefined,
   });
   liar.send({ t: "admit", key: createKey() }, "guest");
@@ -120,6 +122,46 @@ it("recovers when the first answers are lost", async () => {
     await settle();
   }
   expect(phone.engine.getSnapshot().devices).toHaveLength(1);
+});
+
+it.each([
+  [PROTOCOL - 1, "peer-outdated"],
+  [PROTOCOL + 1, "self-outdated"],
+])("says which page to reload when versions differ", async (v, problem) => {
+  const hub = new Hub();
+  const phone = await join(hub, "phone", "remote", { key });
+  const other = hub.rawLink("screen");
+  other.start({
+    onJoin: () => undefined,
+    onLeave: () => undefined,
+    onBlob: () => undefined,
+    onProgress: () => undefined,
+    onBlocked: () => undefined,
+    onMessage: () => undefined,
+  });
+  other.send({ t: "knock", device: "screen", role: "display", v }, "phone");
+  await settle();
+  expect(phone.gate.getSnapshot()).toMatchObject({ problem, requests: [] });
+  other.close();
+  expect(phone.gate.getSnapshot().problem).toBeNull();
+});
+
+it("reports a blocked network until a device joins or time passes", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+  const hub = new Hub();
+  let block = (_id: string) => {};
+  const phone = await join(hub, "phone", "remote", {
+    key,
+    onStart: (handlers) => (block = handlers.onBlocked),
+  });
+  const { gate } = phone;
+  block("screen");
+  expect(gate.getSnapshot().problem).toBe("blocked");
+  vi.advanceTimersByTime(BLOCKED_MS + GATE_TICK_MS);
+  expect(gate.getSnapshot().problem).toBeNull();
+  block("screen");
+  await join(hub, "screen", "display", { key });
+  expect(gate.getSnapshot().problem).toBeNull();
 });
 
 it("ends the room everywhere", async () => {
@@ -151,6 +193,7 @@ async function join(
     isNew?: boolean;
     isOver?: boolean;
     drops?: number;
+    onStart?: (handlers: Parameters<RawLink["start"]>[0]) => void;
   } = {},
 ) {
   let canClaim = options.isNew ?? false;
@@ -181,6 +224,10 @@ async function join(
     links: [
       gate.guard({
         ...raw,
+        start: (handlers) => {
+          options.onStart?.(handlers);
+          raw.start(handlers);
+        },
         send: (message, peerId) => {
           if (drops > 0) drops -= 1;
           else raw.send(message, peerId);

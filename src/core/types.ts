@@ -61,8 +61,8 @@ export type Message =
   | { t: "lack"; hash: string };
 
 export type GateMessage =
-  | { t: "proof"; proof: string; known: boolean }
-  | { t: "knock"; device: string; role: Role }
+  | { t: "proof"; proof: string; known: boolean; v?: number }
+  | { t: "knock"; device: string; role: Role; v?: number }
   | { t: "admit"; key: string }
   | { t: "deny" }
   | { t: "end"; clear: boolean };
@@ -89,6 +89,7 @@ export type RawLink = Omit<Link, "start" | "send"> & {
   start: (
     handlers: Omit<LinkHandlers, "onMessage"> & {
       onMessage: (peerId: string, message: Message | GateMessage) => void;
+      onBlocked: (peerId: string) => void;
     },
   ) => void;
   send: (message: Message | GateMessage, peerId: string) => void;
