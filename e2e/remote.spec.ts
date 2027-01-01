@@ -212,7 +212,7 @@ test("a room is over 12 hours after its last use", async ({ browser }) => {
   for (const page of [screen, phone]) {
     await page.evaluate(() => {
       const name = Object.keys(localStorage).find((key) =>
-        key.startsWith("tapshow:room:"),
+        key.startsWith("tapshow:room2:"),
       )!;
       const room = JSON.parse(localStorage.getItem(name)!);
       room.usedAt -= 12 * 60 * 60 * 1000;

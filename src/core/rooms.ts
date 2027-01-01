@@ -11,7 +11,7 @@ export type RoomRecord = {
   received: string[];
 };
 
-const PREFIX = "tapshow:room:";
+const PREFIX = "tapshow:room2:";
 
 export function createRoom(): string {
   const key = createKey();

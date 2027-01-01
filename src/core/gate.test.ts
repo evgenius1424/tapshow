@@ -94,6 +94,36 @@ it("never sends content to, or takes commands from, an unknown device", async ()
   expect(JSON.stringify(seen)).not.toContain(key);
 });
 
+it("asks only devices that hold the room's key", async () => {
+  const hub = new Hub();
+  const heard: GateMessage["t"][] = [];
+  const stranger = hub.rawLink("stranger");
+  stranger.start({
+    onJoin: () => undefined,
+    onLeave: () => undefined,
+    onBlob: () => undefined,
+    onProgress: () => undefined,
+    onBlocked: () => undefined,
+    onMessage: (from, message) => {
+      heard.push((message as GateMessage).t);
+      if (from === "phone") stranger.send(message, "guest");
+    },
+  });
+  const phone = await join(hub, "phone", "remote", { key });
+  const guest = await join(hub, "guest", "remote");
+  stranger.send({ t: "deny" }, "guest");
+  await settle();
+
+  expect(heard).not.toContain("knock");
+  expect(guest.gate.getSnapshot()).toMatchObject({
+    isAsking: true,
+    isDenied: false,
+  });
+  phone.gate.admit("guest");
+  await settle();
+  expect(guest.gate.getSnapshot().isIn).toBe(true);
+});
+
 it("ignores a key that doesn't belong to the link", async () => {
   const hub = new Hub();
   const guest = await join(hub, "guest", "remote");
